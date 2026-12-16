@@ -43,7 +43,9 @@ nav button{flex:1;max-width:120px;display:flex;flex-direction:column;align-items
 nav span{display:block;line-height:0;padding:4px 18px;border-radius:99px}
 nav svg{width:22px;height:22px}
 nav button.on{color:var(--warn);font-weight:700}
-nav button.on span{background:var(--soft)}
+nav span{position:relative;z-index:0}
+nav span:before{content:'';position:absolute;inset:0;border-radius:99px;background:var(--soft);z-index:-1;transform:scaleX(0);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+nav button.on span:before{transform:none}
 .month{display:flex;justify-content:space-between;align-items:center;margin:6px 0 10px}
 .month button{width:44px;height:44px;border-radius:12px;background:var(--card);font-size:22px}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
@@ -148,6 +150,12 @@ body.paged header,body.paged nav{display:none}
 #nag[hidden]{display:none}
 #nag small{display:block;font-size:12px;font-weight:400;color:var(--dim)}
 #nag .switch{flex:none}
+body{overflow-x:clip}
+.panel{animation:fade .25s}
+.drawer{animation:up .32s cubic-bezier(.2,.9,.2,1)}
+@keyframes fade{from{opacity:0}}
+@keyframes up{from{transform:translateY(100%)}}
+.leaving{position:fixed;top:0;bottom:0;left:0;right:0;max-width:480px;margin:0 auto;padding:0 16px;overflow:hidden;background:var(--bg);z-index:3;pointer-events:none}
 </style>
 </head>
 <body>
@@ -398,7 +406,7 @@ function stats(){
 function renderStats(v){
   if(!db.habits.length){
     v.append(el('div','scold','Nothing to count. You haven\'t even started.'));
-    const b=el('button','main','Go add a habit');b.onclick=()=>{tab='today';render()};v.append(b);return;
+    const b=el('button','main','Go add a habit');b.onclick=()=>show('today');v.append(b);return;
   }
   const s=stats(),days=n=>n===1?'1 day':n+' days';
   v.append(el('div','scold',s.quit?'You quit '+days(s.quit)+' this month. Explain yourself.':s.rate===100?'Not a single miss this month. Don\'t spoil it.':'No full day skipped this month. Now stop leaving things half done.'));
@@ -501,11 +509,41 @@ function renderSteps(v){
   const b=el('button','main','Enter my steps');b.onclick=()=>openSheet('steps');v.append(b);
 }
 
-function openPage(page){sub=page;history.pushState({page},'');render();scrollTo(0,0)}
+/* ---- screen transitions ---- */
+const TABS=['today','cal','stats','more'];
+const slide=(node,from,ms)=>node.animate([{transform:'translateX('+from+')',opacity:from==='100%'?1:0},{transform:'none',opacity:1}],{duration:ms,easing:'cubic-bezier(.2,.8,.2,1)'});
+function show(next){
+  const dir=Math.sign(TABS.indexOf(next)-TABS.indexOf(tab));
+  tab=next;render();
+  if(dir)slide($('view'),dir*40+'px',280);
+}
+/* a copy of what is closing slides away while the real one is already gone */
+function ghost(node){
+  const g=node.cloneNode(true);
+  g.removeAttribute('id');g.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));
+  g.inert=true;g.setAttribute('aria-hidden','true');g.style.pointerEvents='none';
+  return g;
+}
+function dropPanel(panel){
+  if(panel.hidden)return;
+  const g=ghost(panel),d=g.firstElementChild;
+  g.style.animation=d.style.animation='none';document.body.append(g);
+  d.animate([{transform:'none'},{transform:'translateY(100%)'}],{duration:220,easing:'ease-in',fill:'forwards'});
+  g.animate([{opacity:1},{opacity:0}],{duration:220,fill:'forwards'}).onfinish=()=>g.remove();
+}
+function dropPage(){
+  const wrap=el('div','leaving');wrap.append(ghost($('view')));wrap.inert=true;
+  document.body.append(wrap);wrap.scrollTop=scrollY;
+  wrap.animate([{transform:'none'},{transform:'translateX(100%)'}],{duration:260,easing:'ease-in',fill:'forwards'}).onfinish=()=>wrap.remove();
+}
+function openPage(page){sub=page;history.pushState({page},'');render();scrollTo(0,0);slide($('view'),'100%',300)}
 /* phone back button: close the game first, then the full screen page */
 addEventListener('popstate',e=>{
+  const next=(e.state&&e.state.page)||null;
+  dropPanel($('panel'));dropPanel($('packs'));
+  if(sub&&!next)dropPage();
   $('sheet').hidden=true;$('panel').hidden=true;$('packs').hidden=true;closeGame();
-  sub=(e.state&&e.state.page)||null;render();
+  sub=next;render();
 });
 
 function render(){
@@ -556,7 +594,7 @@ function openAdd(){
   $('packs').hidden=false;history.pushState({add:1},'');
 }
 function closeAdd(){
-  $('packs').hidden=true;$('sheet').hidden=true;
+  dropPanel($('packs'));$('packs').hidden=true;$('sheet').hidden=true;
   if(history.state&&history.state.add)history.back();
 }
 $('own').onclick=()=>{$('packs').hidden=true;openSheet('habit')};
@@ -607,12 +645,12 @@ $('form').onsubmit=e=>{
   }
   db.habits.push(h);editing=false;save();closeAdd();render();
 };
-$('tToday').onclick=()=>{tab='today';render()};
-$('tCal').onclick=()=>{tab='cal';month=picked=null;editing=false;render()};
+$('tToday').onclick=()=>show('today');
+$('tCal').onclick=()=>{month=picked=null;editing=false;show('cal')};
 
-$('tStats').onclick=()=>{tab='stats';editing=false;render()};
+$('tStats').onclick=()=>{editing=false;show('stats')};
 
-$('tMore').onclick=()=>{tab='more';editing=false;render()};
+$('tMore').onclick=()=>{editing=false;show('more')};
 
 /* ---- sign in and backup ---- */
 const stored=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
