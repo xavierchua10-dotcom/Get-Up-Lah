@@ -44,8 +44,8 @@ nav span{display:block;line-height:0;padding:4px 18px;border-radius:99px}
 nav svg{width:22px;height:22px}
 nav button.on{color:var(--warn);font-weight:700}
 nav span{position:relative;z-index:0}
-nav span:before{content:'';position:absolute;inset:0;border-radius:99px;background:var(--soft);z-index:-1;transform:scaleX(0);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
-nav button.on span:before{transform:none}
+nav span:before{content:'';position:absolute;inset:0;border-radius:99px;background:var(--soft);z-index:-1;transform:scaleX(0);transition:transform .15s ease-out}
+nav button.on span:before{transform:none;transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
 .month{display:flex;justify-content:space-between;align-items:center;margin:6px 0 10px}
 .month button{width:44px;height:44px;border-radius:12px;background:var(--card);font-size:22px}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
@@ -150,7 +150,8 @@ body.paged header,body.paged nav{display:none}
 #nag[hidden]{display:none}
 #nag small{display:block;font-size:12px;font-weight:400;color:var(--dim)}
 #nag .switch{flex:none}
-.stage{overflow-x:clip;margin:0 -16px;padding:0 16px}
+.stage{position:relative;overflow-x:clip;margin:0 -16px;padding:0 16px}
+.old{position:absolute;top:0;left:16px;right:16px}
 .panel{animation:fade .25s}
 .drawer{animation:up .32s cubic-bezier(.2,.9,.2,1)}
 @keyframes fade{from{opacity:0}}
@@ -510,12 +511,17 @@ function renderSteps(v){
 }
 
 /* ---- screen transitions ---- */
-const TABS=['today','cal','stats','more'];
-const slide=(node,from,ms)=>(node.getAnimations().forEach(a=>a.cancel()),node.animate([{transform:'translateX('+from+')',opacity:from==='100%'?1:0},{transform:'none',opacity:1}],{duration:ms,easing:'cubic-bezier(.2,.8,.2,1)'}));
+const TABS=['today','cal','stats','more'],EASE='cubic-bezier(.33,1,.68,1)';
+const slide=(node,from,ms,delay=0)=>(node.getAnimations().forEach(a=>a.cancel()),node.animate([{transform:'translateX('+from+')',opacity:from==='100%'?1:0},{transform:'none',opacity:1}],{duration:ms,delay,easing:EASE,fill:'backwards'}));
 function show(next){
   const dir=Math.sign(TABS.indexOf(next)-TABS.indexOf(tab));
-  tab=next;render();
-  if(dir)slide($('view'),dir*40+'px',280);
+  if(!dir){tab=next;render();return}
+  // one screen at a time: the old one fades out first, then the new one slides in, so they never overlap
+  const stage=document.querySelector('.stage');stage.querySelectorAll('.old').forEach(e=>e.remove());
+  const old=ghost($('view'));old.className='old';
+  tab=next;render();stage.append(old);
+  old.animate([{opacity:1},{opacity:0}],{duration:80,fill:'forwards'}).onfinish=()=>old.remove();
+  slide($('view'),dir*40+'px',200,80);
 }
 /* a copy of what is closing slides away while the real one is already gone */
 function ghost(node){
