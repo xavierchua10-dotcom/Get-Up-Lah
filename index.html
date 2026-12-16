@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111113">
+<title>Get Up Lah</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#111113;--card:#1c1c20;--line:#2c2c32;--txt:#fff;--dim:#9a9aa2;--red:#e5322d;--soft:#3a1716}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom))}
+button,input{font:inherit;color:inherit;border:0;background:none}
+button{cursor:pointer;transition:transform .08s}
+button:active{transform:scale(.96)}
+button:disabled{opacity:.3}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:22px;font-weight:800}
+h1 span{color:var(--red)}
+.date{font-size:13px;color:var(--dim)}
+.pill{background:var(--soft);color:#ff8a85;border-radius:99px;padding:6px 12px;font-size:13px;font-weight:700;white-space:nowrap}
+.scold{margin:18px 0 14px;background:var(--red);border-radius:18px;padding:18px;font-size:21px;line-height:1.25;font-weight:800}
+.prog{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin:0 2px 6px}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-bottom:16px}
+.bar i{display:block;height:100%;background:#fff;transition:width .25s}
+.list{background:var(--card);border-radius:18px;overflow:hidden}
+.habit{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:15px 14px;border-bottom:1px solid var(--line)}
+.habit:last-child{border-bottom:0}
+.chk{width:30px;height:30px;border-radius:50%;border:2px solid #55555e;display:flex;align-items:center;justify-content:center;flex:none;font-weight:800}
+.done .chk{background:var(--red);border-color:var(--red)}
+.name{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.done .label{color:var(--dim);text-decoration:line-through}
+.sub{display:block;font-size:12px;color:var(--dim);font-weight:400}
+.del{color:#ff8a85;font-size:13px;font-weight:700;padding:6px 10px;border:1px solid var(--soft);border-radius:10px}
+.main{display:block;width:100%;background:#fff;color:#141416;border-radius:14px;padding:14px;font-weight:800;margin-top:12px}
+.link{display:block;margin:10px auto 0;color:var(--dim);font-size:14px;padding:8px 14px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;max-width:240px;padding:16px;font-weight:700;color:var(--dim)}
+nav button.on{color:var(--red)}
+.month{display:flex;justify-content:space-between;align-items:center;margin:18px 0 10px}
+.month button{width:44px;height:44px;border-radius:12px;background:var(--card);font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
+.dow{font-size:12px;color:var(--dim)}
+.day{aspect-ratio:1;border-radius:10px;background:var(--card);border:2px solid transparent;font-size:14px;font-weight:600}
+.day.all{background:var(--red)}
+.day.some{background:var(--soft)}
+.day.none{color:#ff6b66}
+.day.sel{border-color:#fff}
+.key{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--dim);margin:12px 0 18px}
+.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+h2{font-size:15px;margin:0 2px 8px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:13px 14px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row span:first-child{overflow-wrap:anywhere;min-width:0}
+.row b{font-size:13px;white-space:nowrap}
+.empty{padding:18px 14px;color:var(--dim);text-align:center}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:flex-start;justify-content:center;padding:calc(70px + env(safe-area-inset-top)) 16px}
+.sheet[hidden]{display:none}
+.sheet form{background:var(--card);border-radius:18px;padding:18px;width:100%;max-width:420px}
+.sheet input{width:100%;background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:13px;margin-top:10px;outline:0}
+.sheet input:focus{border-color:var(--red)}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Get Up <span>Lah</span></h1><div class="date" id="date"></div></div>
+  <div class="pill" id="streak"></div>
+</header>
+<main id="view"></main>
+<nav>
+  <button id="tToday">Today</button>
+  <button id="tCal">Calendar</button>
+</nav>
+<div class="sheet" id="sheet" hidden>
+  <form id="form">
+    <b>New habit. Don't just add, do it.</b>
+    <input id="input" maxlength="40" placeholder="e.g. Read 10 pages" autocomplete="off">
+    <button class="main" type="submit">Add it</button>
+    <button class="link" type="button" id="cancel">Cancel</button>
+  </form>
+</div>
+<script>
+const KEY='getuplah.v1';
+let db={habits:[],log:{}};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.habits))db=s}catch(e){}
+let tab='today',editing=false,month=null,picked=null,saveFailed=false;
+
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const fromKey=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
+const shift=(k,n)=>{const d=fromKey(k);d.setDate(d.getDate()+n);return key(d)};
+const today=()=>key(new Date());
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));saveFailed=false}catch(e){saveFailed=true}};
+/* habits that counted on day k (removed ones stay in history) */
+const due=k=>db.habits.filter(h=>h.from<=k&&(!h.to||k<h.to));
+const did=(k,id)=>(db.log[k]||[]).includes(id);
+const count=k=>due(k).filter(h=>did(k,h.id)).length;
+const full=k=>due(k).length>0&&count(k)===due(k).length;
+
+/* an unfinished today does not break a streak yet */
+function run(ok){let k=today(),n=0;if(!ok(k))k=shift(k,-1);while(ok(k)){n++;k=shift(k,-1)}return n}
+
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+
+function scold(){
+  const t=today(),all=due(t).length,done=count(t),left=all-done,hr=new Date().getHours();
+  const y=shift(t,-1),missed=due(y).length>0&&!full(y);
+  const pick=a=>a[new Date().getDate()%a.length];
+  if(!all)return 'No habits yet? Add one lah. Talking about it doesn\'t count.';
+  if(!left)return pick(['All done. Fine, not bad. Same time tomorrow.','Finished? Good. Don\'t get cocky.','See, you can do it. So where got excuse?']);
+  if(done)return pick([left+' left. Don\'t you dare stop now.','Half job is no job. '+left+' more.','You started already. Finish it lah. '+left+' left.']);
+  if(hr>=20)return pick(['Night already and still ZERO. Get up lah!','Whole day gone, nothing done. Move. NOW.']);
+  if(missed)return pick(['Yesterday you skipped. Again today? Don\'t even try.','You missed yesterday. Make up for it, get up!']);
+  if(hr<12)return pick(['Morning. Stop scrolling and get up lah.','New day, zero done. What are you waiting for?']);
+  return pick(['Zero done. You waiting for miracle ah?','Still nothing? Get up lah!']);
+}
+
+function renderToday(v){
+  const t=today(),list=due(t),done=count(t);
+  v.append(el('div','scold',scold()));
+  if(saveFailed)v.append(el('div','empty','Cannot save on this browser. Your ticks will be lost when you close it.'));
+  if(list.length){
+    const p=el('div','prog');p.append(el('span',null,'Today'),el('span',null,done+' of '+list.length+' done'));
+    const bar=el('div','bar'),fill=el('i');fill.style.width=(done/list.length*100)+'%';bar.append(fill);
+    const box=el('div','list');
+    for(const h of list){
+      const on=did(t,h.id),n=run(k=>h.from<=k&&did(k,h.id));
+      const row=el(editing?'div':'button','habit'+(on?' done':''));
+      const name=el('span','name');name.append(el('span','label',h.name));
+      name.append(el('span','sub',n?n+' day streak':'No streak. Start one.'));
+      row.append(el('span','chk',on?'✓':''),name);
+      if(editing){const d=el('button','del','Delete');d.onclick=()=>remove(h);row.append(d)}
+      else{row.setAttribute('aria-pressed',on);row.onclick=()=>toggle(h.id)}
+      box.append(row);
+    }
+    v.append(p,bar,box);
+  }
+  const add=el('button','main','+ Add habit');add.onclick=openSheet;v.append(add);
+  if(list.length){const e=el('button','link',editing?'Done editing':'Edit list');e.onclick=()=>{editing=!editing;render()};v.append(e)}
+}
+
+function renderCal(v){
+  const t=today(),now=fromKey(t);
+  if(!month)month=new Date(now.getFullYear(),now.getMonth(),1);
+  if(!picked)picked=t;
+  const first=db.habits.reduce((a,h)=>h.from<a?h.from:a,t);
+  const nav=el('div','month'),prev=el('button',null,'‹'),next=el('button',null,'›');
+  prev.setAttribute('aria-label','Previous month');next.setAttribute('aria-label','Next month');
+  prev.disabled=key(month)<=first.slice(0,8)+'01';
+  next.disabled=month.getFullYear()===now.getFullYear()&&month.getMonth()===now.getMonth();
+  const go=n=>{month=new Date(month.getFullYear(),month.getMonth()+n,1);const k=key(month);picked=k.slice(0,7)===t.slice(0,7)?t:k;render()};
+  prev.onclick=()=>go(-1);next.onclick=()=>go(1);
+  nav.append(prev,el('b',null,month.toLocaleDateString('en-GB',{month:'long',year:'numeric'})),next);
+  const g=el('div','grid');
+  for(const d of ['M','T','W','T','F','S','S'])g.append(el('div','dow',d));
+  for(let i=(month.getDay()+6)%7;i>0;i--)g.append(el('div'));
+  const days=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+  for(let i=1;i<=days;i++){
+    const k=key(new Date(month.getFullYear(),month.getMonth(),i));
+    let c='day';
+    if(k<=t&&due(k).length){if(full(k))c+=' all';else if(count(k))c+=' some';else if(k<t)c+=' none'}
+    if(k===picked)c+=' sel';
+    const b=el('button',c,i);b.disabled=k>t;b.onclick=()=>{picked=k;render()};g.append(b);
+  }
+  const legend=el('div','key');
+  for(const[label,css]of[['All done','background:var(--red)'],['Some','background:var(--soft)'],['Missed','border:2px solid #ff6b66']]){
+    const s=el('span'),i=el('i');i.style.cssText=css;s.append(i,label);legend.append(s);
+  }
+  const list=due(picked),box=el('div','list');
+  if(!list.length)box.append(el('div','empty','Nothing tracked on this day.'));
+  for(const h of list){
+    const on=did(picked,h.id),r=el('div','row');
+    const s=el('b',null,on?'✓ Done':picked===t?'Not yet':'✗ Skipped');s.style.color=on?'#fff':'#ff6b66';
+    r.append(el('span',null,h.name),s);box.append(r);
+  }
+  v.append(nav,g,legend,el('h2',null,fromKey(picked).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})),box);
+}
+
+function render(){
+  $('date').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+  $('streak').textContent=run(full)+' day streak';
+  $('tToday').className=tab==='today'?'on':'';
+  $('tCal').className=tab==='cal'?'on':'';
+  const v=$('view');v.textContent='';
+  (tab==='today'?renderToday:renderCal)(v);
+}
+
+function toggle(id){
+  const t=today(),a=db.log[t]||[];
+  db.log[t]=a.includes(id)?a.filter(x=>x!==id):[...a,id];
+  save();if(navigator.vibrate)navigator.vibrate(20);render();
+}
+function remove(h){
+  if(!confirm('Delete "'+h.name+'"? Giving up ah? Past days stay in the calendar.'))return;
+  h.to=today();
+  if(!due(today()).length)editing=false;
+  save();render();
+}
+function openSheet(){$('sheet').hidden=false;$('input').value='';$('input').focus()}
+$('cancel').onclick=()=>$('sheet').hidden=true;
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('input').value.trim();
+  if(!name)return $('input').focus();
+  db.habits.push({id:Date.now().toString(36),name,from:today()});
+  $('sheet').hidden=true;editing=false;save();render();
+};
+$('tToday').onclick=()=>{tab='today';render()};
+$('tCal').onclick=()=>{tab='cal';month=picked=null;editing=false;render()};
+
+/* roll over at midnight and when the app is reopened */
+let shown=today();
+const refresh=()=>{if(shown!==today()){shown=today();month=picked=null}render()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+setInterval(()=>{if(shown!==today())refresh()},60000);
+render();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
