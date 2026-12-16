@@ -38,9 +38,12 @@ h1 span{color:var(--red)}
 .del{color:var(--warn);font-size:13px;font-weight:700;padding:6px 10px;border:1px solid var(--soft);border-radius:10px}
 .main{display:block;width:100%;background:var(--txt);color:var(--bg);border-radius:14px;padding:14px;font-weight:800;margin-top:12px}
 .link{display:block;margin:10px auto 0;color:var(--dim);font-size:14px;padding:8px 14px}
-nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;max-width:240px;padding:16px;font-weight:700;color:var(--dim)}
-nav button.on{color:var(--red)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 10px;font-size:12px;color:var(--dim)}
+nav span{display:block;line-height:0;padding:4px 18px;border-radius:99px}
+nav svg{width:22px;height:22px}
+nav button.on{color:var(--warn);font-weight:700}
+nav button.on span{background:var(--soft)}
 .month{display:flex;justify-content:space-between;align-items:center;margin:18px 0 10px}
 .month button{width:44px;height:44px;border-radius:12px;background:var(--card);font-size:22px}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
@@ -95,10 +98,10 @@ h2{font-size:15px;margin:0 2px 8px}
 </header>
 <main id="view"></main>
 <nav>
-  <button id="tToday">Today</button>
-  <button id="tCal">Calendar</button>
-  <button id="tStats">Stats</button>
-  <button id="tGames">Games</button>
+  <button id="tToday"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span>Today</button>
+  <button id="tCal"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></span>Calendar</button>
+  <button id="tStats"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg></span>Stats</button>
+  <button id="tGames"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M8 10.5v4M6 12.5h4M15.5 11.5h.01M17.500 13.5h.01"/></svg></span>Games</button>
 </nav>
 <div class="play" id="play" hidden>
   <div class="playbar"><b id="playName"></b><button id="playClose">Close</button></div>
