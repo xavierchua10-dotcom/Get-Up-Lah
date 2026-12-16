@@ -150,7 +150,7 @@ body.paged header,body.paged nav{display:none}
 #nag[hidden]{display:none}
 #nag small{display:block;font-size:12px;font-weight:400;color:var(--dim)}
 #nag .switch{flex:none}
-body{overflow-x:clip}
+.stage{overflow-x:clip;margin:0 -16px;padding:0 16px}
 .panel{animation:fade .25s}
 .drawer{animation:up .32s cubic-bezier(.2,.9,.2,1)}
 @keyframes fade{from{opacity:0}}
@@ -175,7 +175,7 @@ body{overflow-x:clip}
   <div><h1 aria-label="Get Up Lah">GU<span>L</span></h1><div class="date" id="date"></div></div>
   <div class="side"><div class="pill" id="streak"></div><button id="me" aria-label="Profile and settings"></button></div>
 </header>
-<main id="view"></main>
+<div class="stage"><main id="view"></main></div>
 <nav>
   <button id="tToday"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span>Today</button>
   <button id="tCal"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></span>Calendar</button>
@@ -511,7 +511,7 @@ function renderSteps(v){
 
 /* ---- screen transitions ---- */
 const TABS=['today','cal','stats','more'];
-const slide=(node,from,ms)=>node.animate([{transform:'translateX('+from+')',opacity:from==='100%'?1:0},{transform:'none',opacity:1}],{duration:ms,easing:'cubic-bezier(.2,.8,.2,1)'});
+const slide=(node,from,ms)=>(node.getAnimations().forEach(a=>a.cancel()),node.animate([{transform:'translateX('+from+')',opacity:from==='100%'?1:0},{transform:'none',opacity:1}],{duration:ms,easing:'cubic-bezier(.2,.8,.2,1)'}));
 function show(next){
   const dir=Math.sign(TABS.indexOf(next)-TABS.indexOf(tab));
   tab=next;render();
