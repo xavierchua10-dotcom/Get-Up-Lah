@@ -75,6 +75,17 @@ h2{font-size:15px;margin:0 2px 8px}
 .rate span{min-width:0;overflow-wrap:anywhere}
 .rate em{font-style:normal;font-size:12px;font-weight:700;color:var(--warn);margin-left:6px}
 .rate .bar{margin-bottom:10px}
+.games{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.game{background:var(--card);border-radius:16px;padding:14px 10px;text-align:center}
+.game .art{width:58px;height:58px;border-radius:16px;margin:0 auto 10px;display:flex;align-items:center;justify-content:center}
+.game b{display:block;font-size:14px}
+.game small{display:block;font-size:12px;color:var(--dim)}
+.game:disabled{opacity:.45}
+.play{position:fixed;inset:0;background:#14161a;color:#fff;display:flex;flex-direction:column;z-index:5}
+.play[hidden]{display:none}
+.playbar{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+.playbar button{background:#2a2d33;border-radius:10px;padding:8px 14px;font-weight:700}
+.play iframe{flex:1;width:100%;border:0;min-height:0}
 </style>
 </head>
 <body>
@@ -87,7 +98,11 @@ h2{font-size:15px;margin:0 2px 8px}
   <button id="tToday">Today</button>
   <button id="tCal">Calendar</button>
   <button id="tStats">Stats</button>
+  <button id="tGames">Games</button>
 </nav>
+<div class="play" id="play" hidden>
+  <div class="playbar"><b id="playName"></b><button id="playClose">Close</button></div>
+</div>
 <div class="sheet" id="sheet" hidden>
   <form id="form">
     <b>New habit. Don't just add, do it.</b>
@@ -102,6 +117,28 @@ let db={habits:[],log:{}};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.habits))db=s}catch(e){}
 let tab='today',editing=false,month=null,picked=null,saveFailed=false;
 
+const GAMES = [
+    { id:'snake', name:'Snake 3D', desc:'Eat apples, dodge your tail', src:'games/snake.html', stat:'best', label:'BEST', bg:'#143a38',
+      icon:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#5eead4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h9a4 4 0 0 0 0-8H9a3 3 0 0 1 0-6h10"/><circle cx="19.5" cy="4" r="1.2" fill="#5eead4"/></svg>' },
+    { id:'dash', name:'Neon Dash 30', desc:'30 seconds of orb catching', src:'games/neon-dash.html', stat:'best', label:'BEST', bg:'#13243d',
+      icon:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#22e5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l5 12-5-3-5 3z" fill="rgba(34,229,255,.2)"/><circle cx="6" cy="19" r="1.6" fill="#ffc83d" stroke="none"/><rect x="15" y="17.5" width="4" height="4" rx=".6" stroke="#ff3d8b"/></svg>' },
+    { id:'blocks', name:'Block Breaker 3D', desc:'Smash every block, level by level', src:'games/block-breaker.html', stat:'best', label:'BEST', bg:'#2a1a40',
+      icon:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.500" width="5" height="3" rx=".7" stroke="#ff4d8d"/><rect x="9.500" y="3.500" width="5" height="3" rx=".7" stroke="#ffc83d"/><rect x="16" y="3.500" width="5" height="3" rx=".7" stroke="#3de0ff"/><circle cx="12" cy="14" r="1.700" fill="#fff" stroke="none"/><path d="M7 20.500h10" stroke="#3de0ff" stroke-width="2.600"/></svg>' },
+    { id:'stack', name:'Stack 3D', desc:'Drop blocks, build the tallest tower', src:'games/stack.html', stat:'best', label:'BEST', bg:'#13322f',
+      icon:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="15" width="12" height="4" rx=".8" stroke="#2dd4bf" fill="rgba(45,212,191,.25)"/><rect x="7.500" y="10" width="10" height="4" rx=".8" stroke="#5eead4" fill="rgba(94,234,212,.25)"/><rect x="5.500" y="5" width="9" height="4" rx=".8" stroke="#99f6e4" fill="rgba(153,246,228,.25)"/></svg>' },
+    { id:'flap', name:'Flap Lift', desc:'Tap to fly the dumbbell through', src:'games/flap.html', stat:'best', label:'BEST', bg:'#3a2c12',
+      icon:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(-25 12 12)"><path d="M8 12h8" stroke="#8b9098"/><rect x="4" y="8.500" width="4" height="7" rx="1" stroke="#f2b134" fill="rgba(242,177,52,.3)"/><rect x="16" y="8.500" width="4" height="7" rx="1" stroke="#f2b134" fill="rgba(242,177,52,.3)"/></g></svg>' },
+    { id:'slice', name:'Slice the Junk', desc:'Swipe junk, spare the healthy', src:'games/slice.html', stat:'best', label:'BEST', bg:'#3a1c26',
+      icon:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13a7 7 0 0 1 11-5.700" stroke="#ff9db8" fill="rgba(255,157,184,.25)"/><path d="M19 11a7 7 0 0 1-11 5.700" stroke="#ff9db8" fill="rgba(255,157,184,.25)"/><path d="M3 20L21 4" stroke="#f2b134" stroke-width="2.4"/></svg>' },
+    { id:'ttt', name:'Tic Tac Toe 3D', desc:'Beat the computer or a friend', src:'games/tictactoe.html', stat:'wins', label:'WINS', bg:'#1b3331',
+      icon:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="#8db3b0"/><path d="M4.5 4.5l3 3m0-3l-3 3" stroke="#ffb86b"/><circle cx="12" cy="12" r="1.7" stroke="#7dd3fc"/></svg>' },
+    { id:'beat', name:'Beat Tap', desc:'Tap kick, snare and hat in time', src:'games/beat-tap.html', stat:'best', label:'BEST', bg:'#3a1c1a',
+      icon:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 14v4M9.500 7v11M14 3.500v14.500M18.500 10v8" stroke="#ff8a7a"/><path d="M3 21h18" stroke="#f2b134"/></svg>' },
+    { id:'plate', name:'Plate 2048', desc:'Merge plates up to a loaded bar', src:'games/plate-2048.html', stat:'best', label:'BEST', bg:'#3a2f12',
+      icon:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.500" stroke="#f2b134" fill="rgba(242,177,52,.18)"/><circle cx="12" cy="12" r="4.500" stroke="#f2b134"/><circle cx="12" cy="12" r="1.200" fill="#f2b134" stroke="#f2b134"/></svg>' },
+    { id:'memory', name:'Memory Match', desc:'Find every gym icon pair', src:'games/memory-match.html', stat:'best', label:'BEST', bg:'#1b2a3d',
+      icon:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8.500" height="12" rx="2" stroke="#8ab4ff" fill="rgba(138,180,255,.18)"/><rect x="12.500" y="7" width="8.500" height="12" rx="2" stroke="#f2b134"/><path d="M5.500 11h3.500M15 13h3.500" stroke="#8ab4ff"/></svg>' }
+  ];
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
 const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -255,6 +292,47 @@ $('theme').onclick=()=>{
   paintTheme();
 };
 
+function renderGames(v){
+  const t=today(),all=due(t).length,open=full(t),left=all-count(t);
+  v.append(el('div','scold',open?'You earned it. Play, then go rest.':!all?'No habits, no games. Add one first.':'Locked. '+left+' habit'+(left===1?'':'s')+' left, then you can play.'));
+  if(!open){const b=el('button','main',all?'Go finish them':'Go add a habit');b.style.margin='0 0 14px';b.onclick=()=>{tab='today';render()};v.append(b)}
+  const grid=el('div','games');
+  for(const g of GAMES){
+    const c=el('button','game'),art=el('div','art'),best=(db.best||{})[g.id];
+    art.style.background=g.bg;art.innerHTML=g.icon;
+    c.append(art,el('b',null,g.name),el('small',null,best?(g.stat==='wins'?'Wins ':'Best ')+best:g.desc));
+    c.disabled=!open;c.onclick=()=>openGame(g);grid.append(c);
+  }
+  v.append(grid);
+}
+function openGame(g){
+  if(!full(today()))return render();
+  const f=document.createElement('iframe');
+  f.title=g.name;f.src=g.src;$('playName').textContent=g.name;
+  $('play').append(f);$('play').hidden=false;
+  history.pushState({game:g.id},'');
+}
+/* removing the frame stops the game and frees its 3D context */
+function closeGame(){
+  const f=$('play').querySelector('iframe');
+  if(!f)return;
+  try{if(f.contentWindow.__sfDispose)f.contentWindow.__sfDispose()}catch(e){}
+  f.remove();$('play').hidden=true;render();
+}
+$('playClose').onclick=()=>history.back();
+addEventListener('popstate',closeGame);
+/* a finished round, reported by the game page */
+addEventListener('message',e=>{
+  const f=$('play').querySelector('iframe'),d=e.data;
+  if(e.origin!==location.origin||!f||e.source!==f.contentWindow||!d)return;
+  const g=GAMES.find(x=>x.id===d.sfGame);
+  if(!g)return;
+  db.best=db.best||{};
+  const old=db.best[g.id]|0;
+  db.best[g.id]=g.stat==='wins'?old+(d.cpu&&d.result==='X'?1:0):Math.max(old,d.score|0);
+  save();
+});
+
 function render(){
   $('date').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
   $('streak').textContent=run(full)+' day streak';
@@ -262,7 +340,8 @@ function render(){
   $('tCal').className=tab==='cal'?'on':'';
   const v=$('view');v.textContent='';
   $('tStats').className=tab==='stats'?'on':'';
-  ({today:renderToday,cal:renderCal,stats:renderStats})[tab](v);
+  $('tGames').className=tab==='games'?'on':'';
+  ({today:renderToday,cal:renderCal,stats:renderStats,games:renderGames})[tab](v);
 }
 
 function toggle(id){
@@ -289,6 +368,8 @@ $('tToday').onclick=()=>{tab='today';render()};
 $('tCal').onclick=()=>{tab='cal';month=picked=null;editing=false;render()};
 
 $('tStats').onclick=()=>{tab='stats';editing=false;render()};
+
+$('tGames').onclick=()=>{tab='games';editing=false;render()};
 
 /* roll over at midnight and when the app is reopened */
 let shown=today();
