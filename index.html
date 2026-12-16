@@ -89,6 +89,19 @@ h2{font-size:15px;margin:0 2px 8px}
 .playbar{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
 .playbar button{background:#2a2d33;border-radius:10px;padding:8px 14px;font-weight:700}
 .play iframe{flex:1;width:100%;border:0;min-height:0}
+body.paged{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+body.paged header,body.paged nav{display:none}
+.back{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;gap:6px;margin:0 -16px;padding:calc(14px + env(safe-area-inset-top)) 10px 10px;font-size:20px;font-weight:800}
+.back button{width:40px;height:40px;font-size:24px}
+.block{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--card);border-radius:18px;padding:16px;margin-top:10px}
+.block .art{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;flex:none;background:var(--soft);color:var(--warn)}
+.block .txt{flex:1;min-width:0}
+.block b{display:block}
+.block small{display:block;font-size:13px;color:var(--dim)}
+.block>svg{color:var(--dim);flex:none}
+.count{text-align:center;padding:24px 0 6px}
+.count b{display:block;font-size:56px;line-height:1.1}
+.count small{color:var(--dim)}
 </style>
 </head>
 <body>
@@ -101,16 +114,16 @@ h2{font-size:15px;margin:0 2px 8px}
   <button id="tToday"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span>Today</button>
   <button id="tCal"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></span>Calendar</button>
   <button id="tStats"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg></span>Stats</button>
-  <button id="tGames"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M8 10.5v4M6 12.5h4M15.5 11.5h.01M17.500 13.5h.01"/></svg></span>Games</button>
+  <button id="tMore"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></span>More</button>
 </nav>
 <div class="play" id="play" hidden>
   <div class="playbar"><b id="playName"></b><button id="playClose">Close</button></div>
 </div>
 <div class="sheet" id="sheet" hidden>
   <form id="form">
-    <b>New habit. Don't just add, do it.</b>
+    <b id="sheetTitle"></b>
     <input id="input" maxlength="40" placeholder="e.g. Read 10 pages" autocomplete="off">
-    <button class="main" type="submit">Add it</button>
+    <button class="main" type="submit" id="sheetOk"></button>
     <button class="link" type="button" id="cancel">Cancel</button>
   </form>
 </div>
@@ -118,7 +131,7 @@ h2{font-size:15px;margin:0 2px 8px}
 const KEY='getuplah.v1';
 let db={habits:[],log:{}};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.habits))db=s}catch(e){}
-let tab='today',editing=false,month=null,picked=null,saveFailed=false;
+let tab='today',sub=null,sheetMode='habit',editing=false,month=null,picked=null,saveFailed=false;
 
 const GAMES = [
     { id:'snake', name:'Snake 3D', desc:'Eat apples, dodge your tail', src:'games/snake.html', stat:'best', label:'BEST', bg:'#143a38',
@@ -193,7 +206,7 @@ function renderToday(v){
     }
     v.append(p,bar,box);
   }
-  const add=el('button','main','+ Add habit');add.onclick=openSheet;v.append(add);
+  const add=el('button','main','+ Add habit');add.onclick=()=>openSheet('habit');v.append(add);
   if(list.length){const e=el('button','link',editing?'Done editing':'Edit list');e.onclick=()=>{editing=!editing;render()};v.append(e)}
 }
 
@@ -298,7 +311,7 @@ $('theme').onclick=()=>{
 function renderGames(v){
   const t=today(),all=due(t).length,open=full(t),left=all-count(t);
   v.append(el('div','scold',open?'You earned it. Play, then go rest.':!all?'No habits, no games. Add one first.':'Locked. '+left+' habit'+(left===1?'':'s')+' left, then you can play.'));
-  if(!open){const b=el('button','main',all?'Go finish them':'Go add a habit');b.style.margin='0 0 14px';b.onclick=()=>{tab='today';render()};v.append(b)}
+  if(!open){const b=el('button','main',all?'Go finish them':'Go add a habit');b.style.margin='0 0 14px';b.onclick=()=>{tab='today';history.back()};v.append(b)}
   const grid=el('div','games');
   for(const g of GAMES){
     const c=el('button','game'),art=el('div','art'),best=(db.best||{})[g.id];
@@ -323,7 +336,6 @@ function closeGame(){
   f.remove();$('play').hidden=true;render();
 }
 $('playClose').onclick=()=>history.back();
-addEventListener('popstate',closeGame);
 /* a finished round, reported by the game page */
 addEventListener('message',e=>{
   const f=$('play').querySelector('iframe'),d=e.data;
@@ -336,6 +348,41 @@ addEventListener('message',e=>{
   save();
 });
 
+const STEP_GOAL=8000;
+const num=n=>n.toLocaleString('en-GB');
+const stepsToday=()=>(db.steps||{})[today()]|0;
+const svg=(size,paths)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths+'</svg>';
+
+function renderMore(v){
+  const open=full(today());
+  const block=(page,title,text,icon,end)=>{
+    const b=el('button','block'),art=el('span','art'),txt=el('span','txt');
+    art.innerHTML=svg(28,icon);txt.append(el('b',null,title),el('small',null,text));
+    b.append(art,txt);b.insertAdjacentHTML('beforeend',svg(20,end));
+    b.onclick=()=>openPage(page);v.append(b);
+  };
+  const arrow='<path d="m9 5 7 7-7 7"/>',lock='<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
+  block('games','Games',GAMES.length+' games. '+(open?'Unlocked for today':'Finish habits to unlock'),
+    '<rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M8 10.5v4M6 12.5h4M15.5 11.5h.01M17.5 13.5h.01"/>',open?arrow:lock);
+  block('steps','Steps',num(stepsToday())+' of '+num(STEP_GOAL)+' today',
+    '<path d="M8 3c2 0 3 2 3 4.5S10 12 8.5 12 5.500 10 5.500 7.500 6 3 8 3ZM6 15h4.500v1.500a2.250 2.250 0 0 1-4.500 0ZM16 7c2 0 2.500 2 2.500 4.500S17 16 15.500 16 13 14 13 11.500 14 7 16 7ZM13.500 19H18v.500a2.250 2.250 0 0 1-4.500 0Z"/>',arrow);
+}
+
+function renderSteps(v){
+  const n=stepsToday(),left=STEP_GOAL-n;
+  const box=el('div','count');box.append(el('b',null,num(n)),el('small',null,'of '+num(STEP_GOAL)+' steps today'));
+  const bar=el('div','bar'),fill=el('i');fill.style.width=Math.min(100,n/STEP_GOAL*100)+'%';bar.append(fill);
+  v.append(box,bar,el('div','scold',!n?'No steps yet. Get up lah!':left>0?num(left)+' to go. Get up lah!':'Goal done. Not bad lah.'));
+  const b=el('button','main','Enter my steps');b.onclick=()=>openSheet('steps');v.append(b);
+}
+
+function openPage(page){sub=page;history.pushState({page},'');render();scrollTo(0,0)}
+/* phone back button: close the game first, then the full screen page */
+addEventListener('popstate',e=>{
+  $('sheet').hidden=true;closeGame();
+  sub=(e.state&&e.state.page)||null;render();
+});
+
 function render(){
   $('date').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
   $('streak').textContent=run(full)+' day streak';
@@ -343,8 +390,13 @@ function render(){
   $('tCal').className=tab==='cal'?'on':'';
   const v=$('view');v.textContent='';
   $('tStats').className=tab==='stats'?'on':'';
-  $('tGames').className=tab==='games'?'on':'';
-  ({today:renderToday,cal:renderCal,stats:renderStats,games:renderGames})[tab](v);
+  $('tMore').className=tab==='more'?'on':'';
+  document.body.classList.toggle('paged',!!sub);
+  if(sub){
+    const bar=el('div','back'),b=el('button');b.innerHTML=svg(24,'<path d="M19 12H5M11 6l-6 6 6 6"/>');b.setAttribute('aria-label','Back');b.onclick=()=>history.back();
+    bar.append(b,el('span',null,sub==='games'?'Games':'Steps'));v.append(bar);
+    ({games:renderGames,steps:renderSteps})[sub](v);
+  }else ({today:renderToday,cal:renderCal,stats:renderStats,more:renderMore})[tab](v);
 }
 
 function toggle(id){
@@ -358,12 +410,24 @@ function remove(h){
   if(!due(today()).length)editing=false;
   save();render();
 }
-function openSheet(){$('sheet').hidden=false;$('input').value='';$('input').focus()}
+function openSheet(mode){
+  sheetMode=mode;const steps=mode==='steps',i=$('input');
+  $('sheetTitle').textContent=steps?'Steps today. No cheating.':'New habit. Don\'t just add, do it.';
+  $('sheetOk').textContent=steps?'Save':'Add it';
+  i.inputMode=steps?'numeric':'text';i.maxLength=steps?6:40;i.placeholder=steps?'e.g. 3200':'e.g. Read 10 pages';
+  i.value=steps&&stepsToday()?stepsToday():'';
+  $('sheet').hidden=false;i.focus();
+}
 $('cancel').onclick=()=>$('sheet').hidden=true;
 $('form').onsubmit=e=>{
   e.preventDefault();
   const name=$('input').value.trim();
   if(!name)return $('input').focus();
+  if(sheetMode==='steps'){
+    if(!/^\d{1,6}$/.test(name))return $('input').select();
+    db.steps=db.steps||{};db.steps[today()]=+name;
+    $('sheet').hidden=true;save();return render();
+  }
   db.habits.push({id:Date.now().toString(36),name,from:today()});
   $('sheet').hidden=true;editing=false;save();render();
 };
@@ -372,7 +436,7 @@ $('tCal').onclick=()=>{tab='cal';month=picked=null;editing=false;render()};
 
 $('tStats').onclick=()=>{tab='stats';editing=false;render()};
 
-$('tGames').onclick=()=>{tab='games';editing=false;render()};
+$('tMore').onclick=()=>{tab='more';editing=false;render()};
 
 /* roll over at midnight and when the app is reopened */
 let shown=today();
