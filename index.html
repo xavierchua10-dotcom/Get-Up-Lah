@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#111113">
+<meta name="theme-color" content="#f5f5f7">
+<script>try{if(localStorage.getItem('getuplah.theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
 <title>Get Up Lah</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-:root{--bg:#111113;--card:#1c1c20;--line:#2c2c32;--txt:#fff;--dim:#9a9aa2;--red:#e5322d;--soft:#3a1716}
+:root{--bg:#f5f5f7;--card:#fff;--line:#e4e4e8;--txt:#17171a;--dim:#66666e;--ring:#b9b9c1;--red:#e5322d;--soft:#fcdedd;--warn:#c01f1a;color-scheme:light}
+:root[data-theme=dark]{--bg:#111113;--card:#1c1c20;--line:#2c2c32;--txt:#fff;--dim:#9a9aa2;--ring:#55555e;--soft:#3a1716;--warn:#ff6b66;color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom))}
 button,input{font:inherit;color:inherit;border:0;background:none}
@@ -20,21 +22,21 @@ header{display:flex;justify-content:space-between;align-items:center;gap:10px}
 h1{font-size:22px;font-weight:800}
 h1 span{color:var(--red)}
 .date{font-size:13px;color:var(--dim)}
-.pill{background:var(--soft);color:#ff8a85;border-radius:99px;padding:6px 12px;font-size:13px;font-weight:700;white-space:nowrap}
-.scold{margin:18px 0 14px;background:var(--red);border-radius:18px;padding:18px;font-size:21px;line-height:1.25;font-weight:800}
+.pill{background:var(--soft);color:var(--warn);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:700;white-space:nowrap}
+.scold{margin:18px 0 14px;background:var(--red);color:#fff;border-radius:18px;padding:18px;font-size:21px;line-height:1.25;font-weight:800}
 .prog{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin:0 2px 6px}
 .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-bottom:16px}
-.bar i{display:block;height:100%;background:#fff;transition:width .25s}
+.bar i{display:block;height:100%;background:var(--red);transition:width .25s}
 .list{background:var(--card);border-radius:18px;overflow:hidden}
 .habit{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:15px 14px;border-bottom:1px solid var(--line)}
 .habit:last-child{border-bottom:0}
-.chk{width:30px;height:30px;border-radius:50%;border:2px solid #55555e;display:flex;align-items:center;justify-content:center;flex:none;font-weight:800}
-.done .chk{background:var(--red);border-color:var(--red)}
+.chk{width:30px;height:30px;border-radius:50%;border:2px solid var(--ring);display:flex;align-items:center;justify-content:center;flex:none;font-weight:800}
+.done .chk{color:#fff;background:var(--red);border-color:var(--red)}
 .name{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
 .done .label{color:var(--dim);text-decoration:line-through}
 .sub{display:block;font-size:12px;color:var(--dim);font-weight:400}
-.del{color:#ff8a85;font-size:13px;font-weight:700;padding:6px 10px;border:1px solid var(--soft);border-radius:10px}
-.main{display:block;width:100%;background:#fff;color:#141416;border-radius:14px;padding:14px;font-weight:800;margin-top:12px}
+.del{color:var(--warn);font-size:13px;font-weight:700;padding:6px 10px;border:1px solid var(--soft);border-radius:10px}
+.main{display:block;width:100%;background:var(--txt);color:var(--bg);border-radius:14px;padding:14px;font-weight:800;margin-top:12px}
 .link{display:block;margin:10px auto 0;color:var(--dim);font-size:14px;padding:8px 14px}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;max-width:240px;padding:16px;font-weight:700;color:var(--dim)}
@@ -44,10 +46,10 @@ nav button.on{color:var(--red)}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
 .dow{font-size:12px;color:var(--dim)}
 .day{aspect-ratio:1;border-radius:10px;background:var(--card);border:2px solid transparent;font-size:14px;font-weight:600}
-.day.all{background:var(--red)}
+.day.all{background:var(--red);color:#fff}
 .day.some{background:var(--soft)}
-.day.none{color:#ff6b66}
-.day.sel{border-color:#fff}
+.day.none{color:var(--warn);border-color:var(--warn)}
+.day.sel{border-color:var(--txt)}
 .key{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--dim);margin:12px 0 18px}
 .key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
 h2{font-size:15px;margin:0 2px 8px}
@@ -61,17 +63,30 @@ h2{font-size:15px;margin:0 2px 8px}
 .sheet form{background:var(--card);border-radius:18px;padding:18px;width:100%;max-width:420px}
 .sheet input{width:100%;background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:13px;margin-top:10px;outline:0}
 .sheet input:focus{border-color:var(--red)}
+.side{display:flex;align-items:center;gap:8px}
+#theme{width:38px;height:38px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex:none}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+.tile{background:var(--card);border-radius:16px;padding:14px}
+.tile small{display:block;font-size:12px;color:var(--dim)}
+.tile b{font-size:30px}
+.rate{padding:13px 14px 0}
+.rate:last-child{padding-bottom:4px}
+.rate div:first-child{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}
+.rate span{min-width:0;overflow-wrap:anywhere}
+.rate em{font-style:normal;font-size:12px;font-weight:700;color:var(--warn);margin-left:6px}
+.rate .bar{margin-bottom:10px}
 </style>
 </head>
 <body>
 <header>
   <div><h1>Get Up <span>Lah</span></h1><div class="date" id="date"></div></div>
-  <div class="pill" id="streak"></div>
+  <div class="side"><div class="pill" id="streak"></div><button id="theme"></button></div>
 </header>
 <main id="view"></main>
 <nav>
   <button id="tToday">Today</button>
   <button id="tCal">Calendar</button>
+  <button id="tStats">Stats</button>
 </nav>
 <div class="sheet" id="sheet" hidden>
   <form id="form">
@@ -166,18 +181,79 @@ function renderCal(v){
     const b=el('button',c,i);b.disabled=k>t;b.onclick=()=>{picked=k;render()};g.append(b);
   }
   const legend=el('div','key');
-  for(const[label,css]of[['All done','background:var(--red)'],['Some','background:var(--soft)'],['Missed','border:2px solid #ff6b66']]){
+  for(const[label,css]of[['All done','background:var(--red)'],['Some','background:var(--soft)'],['Missed','border:2px solid var(--warn)']]){
     const s=el('span'),i=el('i');i.style.cssText=css;s.append(i,label);legend.append(s);
   }
   const list=due(picked),box=el('div','list');
   if(!list.length)box.append(el('div','empty','Nothing tracked on this day.'));
   for(const h of list){
     const on=did(picked,h.id),r=el('div','row');
-    const s=el('b',null,on?'✓ Done':picked===t?'Not yet':'✗ Skipped');s.style.color=on?'#fff':'#ff6b66';
+    const s=el('b',null,on?'✓ Done':picked===t?'Not yet':'✗ Skipped');s.style.color=on?'var(--txt)':'var(--warn)';
     r.append(el('span',null,h.name),s);box.append(r);
   }
   v.append(nav,g,legend,el('h2',null,fromKey(picked).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})),box);
 }
+
+function stats(){
+  const t=today(),month1=t.slice(0,8)+'01';
+  const first=db.habits.reduce((a,h)=>h.from<a?h.from:a,t);
+  let best=0,cur=0,quit=0,done=0,total=0;
+  const per=new Map(due(t).map(h=>[h.id,{name:h.name,done:0,total:0}]));
+  for(let k=first;k<=t;k=shift(k,1)){
+    const list=due(k);
+    if(full(k))best=Math.max(best,++cur);else if(k<t)cur=0;
+    if(k<month1||!list.length)continue;
+    if(k<t&&!count(k))quit++;
+    for(const h of list){
+      const on=did(k,h.id);
+      /* today only counts once ticked, so the morning does not drag the score down */
+      if(k===t&&!on)continue;
+      total++;if(on)done++;
+      const p=per.get(h.id);if(p){p.total++;if(on)p.done++}
+    }
+  }
+  const pct=(d,n)=>n?Math.round(d/n*100):null;
+  return{best,quit,rate:pct(done,total),habits:[...per.values()].map(p=>({name:p.name,rate:pct(p.done,p.total)}))};
+}
+
+function renderStats(v){
+  if(!db.habits.length){
+    v.append(el('div','scold','Nothing to count. You haven\'t even started.'));
+    const b=el('button','main','Go add a habit');b.onclick=()=>{tab='today';render()};v.append(b);return;
+  }
+  const s=stats(),days=n=>n===1?'1 day':n+' days';
+  v.append(el('div','scold',s.quit?'You quit '+days(s.quit)+' this month. Explain yourself.':s.rate===100?'Not a single miss this month. Don\'t spoil it.':'No full day skipped this month. Now stop leaving things half done.'));
+  const tiles=el('div','tiles');
+  for(const[label,val]of[['Current streak',run(full)],['Best streak',s.best],['Done this month',s.rate==null?'–':s.rate+'%'],['Days you quit',s.quit]]){
+    const c=el('div','tile');c.append(el('small',null,label),el('b',null,val));tiles.append(c);
+  }
+  v.append(tiles);
+  if(!s.habits.length)return;
+  const rated=s.habits.filter(h=>h.rate!=null),low=Math.min(...rated.map(h=>h.rate));
+  const worst=rated.length>1&&rated.some(h=>h.rate>low)?rated.find(h=>h.rate===low):null;
+  const box=el('div','list');
+  for(const h of s.habits){
+    const r=el('div','rate'),top=el('div'),name=el('span',null,h.name),bar=el('div','bar'),fill=el('i');
+    if(h===worst)name.append(el('em',null,'weakest'));
+    top.append(name,el('b',null,h.rate==null?'–':h.rate+'%'));
+    fill.style.width=(h.rate||0)+'%';bar.append(fill);r.append(top,bar);box.append(r);
+  }
+  v.append(el('h2',null,'Each habit this month'),box);
+}
+
+const ICON=p=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">'+p+'</svg>';
+function paintTheme(){
+  const dark=document.documentElement.dataset.theme==='dark',b=$('theme');
+  b.innerHTML=ICON(dark?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.500 17.500 19 19M19 5l-1.500 1.500M6.500 17.500 5 19"/>':'<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500Z"/>');
+  b.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');
+  document.querySelector('meta[name=theme-color]').content=dark?'#111113':'#f5f5f7';
+}
+$('theme').onclick=()=>{
+  const root=document.documentElement,dark=root.dataset.theme!=='dark';
+  if(dark)root.dataset.theme='dark';else delete root.dataset.theme;
+  try{localStorage.setItem('getuplah.theme',dark?'dark':'light')}catch(e){}
+  paintTheme();
+};
 
 function render(){
   $('date').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
@@ -185,7 +261,8 @@ function render(){
   $('tToday').className=tab==='today'?'on':'';
   $('tCal').className=tab==='cal'?'on':'';
   const v=$('view');v.textContent='';
-  (tab==='today'?renderToday:renderCal)(v);
+  $('tStats').className=tab==='stats'?'on':'';
+  ({today:renderToday,cal:renderCal,stats:renderStats})[tab](v);
 }
 
 function toggle(id){
@@ -211,12 +288,14 @@ $('form').onsubmit=e=>{
 $('tToday').onclick=()=>{tab='today';render()};
 $('tCal').onclick=()=>{tab='cal';month=picked=null;editing=false;render()};
 
+$('tStats').onclick=()=>{tab='stats';editing=false;render()};
+
 /* roll over at midnight and when the app is reopened */
 let shown=today();
 const refresh=()=>{if(shown!==today()){shown=today();month=picked=null}render()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 setInterval(()=>{if(shown!==today())refresh()},60000);
-render();
+paintTheme();render();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
