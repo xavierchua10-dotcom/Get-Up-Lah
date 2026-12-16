@@ -10,8 +10,8 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-:root{--bg:#f5f5f7;--card:#fff;--line:#e4e4e8;--txt:#17171a;--dim:#66666e;--ring:#b9b9c1;--red:#e5322d;--soft:#fcdedd;--warn:#c01f1a;color-scheme:light}
-:root[data-theme=dark]{--bg:#111113;--card:#1c1c20;--line:#2c2c32;--txt:#fff;--dim:#9a9aa2;--ring:#55555e;--soft:#3a1716;--warn:#ff6b66;color-scheme:dark}
+:root{--bg:#f5f5f7;--card:#fff;--line:#e4e4e8;--txt:#17171a;--dim:#66666e;--ring:#b9b9c1;--red:#e5322d;--soft:#fcdedd;--warn:#c01f1a;--calm:#cfe3f1;--calmtxt:#0c447c;color-scheme:light}
+:root[data-theme=dark]{--bg:#111113;--card:#1c1c20;--line:#2c2c32;--txt:#fff;--dim:#9a9aa2;--ring:#55555e;--soft:#3a1716;--warn:#ff6b66;--calm:#17324a;--calmtxt:#cfe3f1;color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:0 16px calc(100px + env(safe-area-inset-bottom))}
 button,input{font:inherit;color:inherit;border:0;background:none}
@@ -157,6 +157,21 @@ body.paged header,body.paged nav{display:none}
 @keyframes fade{from{opacity:0}}
 @keyframes up{from{transform:translateY(100%)}}
 .leaving{position:fixed;top:0;bottom:0;left:0;right:0;max-width:480px;margin:0 auto;padding:0 16px;overflow:hidden;background:var(--bg);z-index:3;pointer-events:none}
+.seg{display:flex;background:var(--line);border-radius:99px;padding:3px;margin-top:4px}
+.seg button{flex:1;padding:8px;border-radius:99px;font-size:14px;color:var(--dim)}
+.seg button.on{background:var(--card);color:var(--warn);font-weight:700}
+h2.head{font-size:19px;margin-top:18px}
+.sub{font-size:13px;color:var(--dim)}
+.block.locked{color:var(--dim)}
+.block.locked .art{background:var(--line);color:var(--dim)}
+.words p{font-size:17px;line-height:1.75;margin-top:14px}
+.calm{text-align:center;margin-top:14px}
+.breath{width:180px;height:180px;margin:26px auto 14px;position:relative;display:flex;align-items:center;justify-content:center;font-size:19px}
+.breath i{position:absolute;inset:0;border-radius:50%;background:var(--calm);transform:scale(.65);transition:transform 4s ease-in-out}
+.breath b{position:relative;color:var(--calmtxt)}
+.main.blue{background:#185fa5;color:#fff}
+.help{margin-top:30px;text-align:center;font-size:13px;color:var(--dim)}
+.help a{display:inline-block;padding:6px 8px;color:var(--txt);font-weight:700}
 </style>
 </head>
 <body>
@@ -223,6 +238,7 @@ const KEY='getuplah.v1';
 let db={habits:[],log:{}};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.habits))db=s}catch(e){}
 let fb=null,user=null,ready=false,syncing=false,pushed=null,pushTimer;
+let readTab='story',reading=null,badStart=0,badStep=0;
 let tab='today',sub=null,sheetMode='habit',editing=false,month=null,picked=null,saveFailed=false;
 
 const GAMES = [
@@ -247,6 +263,9 @@ const GAMES = [
     { id:'memory', name:'Memory Match', desc:'Find every gym icon pair', src:'games/memory-match.html', stat:'best', label:'BEST', bg:'#1b2a3d',
       icon:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8.500" height="12" rx="2" stroke="#8ab4ff" fill="rgba(138,180,255,.18)"/><rect x="12.500" y="7" width="8.500" height="12" rx="2" stroke="#f2b134"/><path d="M5.500 11h3.500M15 13h3.500" stroke="#8ab4ff"/></svg>' }
   ];
+const STORY_TITLE="Messages from tomorrow";
+const STORY=[["6:00 AM", ["Your phone buzzes before the alarm. It is Get Up Lah, but not the usual scolding.", "\"It's going to rain at 4. Take the umbrella. The blue one.\"", "You don't own a blue umbrella.", "Below the message is a small grey line: sent by you, tomorrow."]], ["The blue umbrella", ["At lunch the sky is clear. You laugh and delete the message.", "At 3:58 the first drop hits your neck.", "A woman at the bus stop holds out an umbrella. \"You dropped this,\" she says. It is blue.", "Your phone buzzes. \"Told you.\""]], ["One rule", ["That night you type back. Who is this?", "The reply takes a whole minute.", "\"You. I only have room for a few words each day, so listen. Don't skip tomorrow.\"", "Skip what?", "\"Anything. It gets in through the days you skip.\""]], ["The empty square", ["You open the calendar to look for skipped days.", "Last Tuesday is blank. You remember last Tuesday. You stayed in and did nothing much.", "But in the blank square there is a tiny tick, and you did not make it.", "Someone has been finishing your Tuesday."]], ["Handwriting", ["A note is waiting on your desk, in your handwriting.", "\"Don't believe the app.\"", "The phone buzzes at once. \"I didn't write that.\"", "You hold the note next to your own shopping list. Every letter matches. Except the dot on the i. Yours is round. This one is a tiny line."]], ["Room 2B", ["The next message has a photo. It is your front door, taken from outside, at night.", "\"It practised being you for a long time,\" tomorrow writes. \"It still gets small things wrong.\"", "Your neighbour in 2B waves in the morning. \"You're up late these days. I heard you at three.\"", "At three you were asleep."]], ["The test", ["\"Make a password,\" tomorrow writes. \"Something it cannot copy. Something you only know by doing.\"", "You think. Then you do ten slow push-ups beside the bed and count them in a silly voice.", "The phone buzzes. \"Good. It can copy a face. It cannot copy effort.\"", "Under the bed, something starts counting too. It loses its place at four."]], ["No message", ["Six o'clock. Nothing.", "Ten o'clock. Nothing.", "If tomorrow is not writing, maybe there is nobody there yet. Maybe tomorrow is not decided.", "The thing under the bed asks, in your voice, if you want to sleep in. You sit up. You put your feet on the floor. That is all. It is enough to make it stop talking."]], ["The knock", ["At midnight someone knocks. Through the peephole you see yourself, holding the blue umbrella.", "\"Let me in. I'm the one who's been messaging you.\"", "Your phone buzzes in your hand. \"That's not me.\"", "\"What's the password?\" you ask. The one outside smiles and says nothing. Then it gets down on the floor and tries. It gives up at four."]], ["Today", ["The corridor is empty by morning. Only the umbrella is left, dripping.", "Your phone shows a box you have never seen: Message to yesterday.", "There is room for only a few words. You know someone will wake up confused, and a little scared, and need them.", "You think for a long time. Then you type: It's going to rain at 4. Take the umbrella.", "You press send, and get up."]]];
+const ARTICLES=[["Start stupidly small", ["Big plans feel good on Sunday night and heavy on Monday morning.", "Try shrinking the habit until it looks silly. Not one hour of gym: put on your shoes. Not thirty pages: read one.", "The small version is easy to begin, and beginning is usually the hardest part. Once your shoes are on, you often keep going. If you don't, you still showed up.", "Grow it later, when showing up feels normal."]], ["You missed a day. So what?", ["One missed day is just one day.", "The trouble starts with the next thought: I already broke it, so why bother. That thought can turn one day into a month.", "Make one rule: never give up twice in a row. Missed yesterday? Do the smallest version today.", "A streak is a nice number. Coming back is the real skill."]], ["Why mornings feel heavy", ["Lots of people feel slow right after waking. Your body needs some time to switch on.", "So don't judge your whole day in the first ten minutes.", "Put your feet on the floor. Open a curtain. Drink some water. Decide nothing big until you have done those.", "If mornings feel heavy for weeks and nothing seems to help, tell someone you trust or a doctor. You don't have to carry it alone."]]];
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
 const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -487,6 +506,74 @@ const num=n=>n.toLocaleString('en-GB');
 const stepsToday=()=>(db.steps||{})[today()]|0;
 const svg=(size,paths)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths+'</svg>';
 
+/* ---- Read: one story chapter opens for every finished day ---- */
+const BOOK='<path d="M12 6.500C10 5 7 4.500 3.500 5v13c3.500-.5 6.500 0 8.500 1.500 2-1.500 5-2 8.500-1.500V5C17 4.500 14 5 12 6.500Zm0 0v13"/>';
+const ARROW='<path d="m9 5 7 7-7 7"/>',LOCK='<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
+function chaptersOpen(){
+  let n=0;
+  for(let k=firstDay();k<=today();k=shift(k,1))if(full(k))n++;
+  return Math.min(STORY.length,Math.max(n,db.read||0));
+}
+function row(v,title,text,icon,onTap){
+  const b=el(onTap?'button':'div','block'+(onTap?'':' locked')),art=el('span','art'),txt=el('span','txt');
+  art.innerHTML=svg(24,icon);txt.append(el('b',null,title),el('small',null,text));b.append(art,txt);
+  if(onTap){b.insertAdjacentHTML('beforeend',svg(20,ARROW));b.onclick=onTap}
+  v.append(b);
+}
+const readIt=(kind,i)=>{reading={kind,i};openPage('chapter')};
+function renderRead(v){
+  const seg=el('div','seg');
+  for(const[id,label]of[['story','Story'],['articles','Articles']]){
+    const b=el('button',readTab===id?'on':'',label);b.onclick=()=>{readTab=id;render()};seg.append(b);
+  }
+  v.append(seg);
+  if(readTab==='articles'){ARTICLES.forEach((a,i)=>row(v,a[0],'1 min read',BOOK,()=>readIt('article',i)));return}
+  const open=chaptersOpen(),done=db.read||0;
+  v.append(el('h2','head',STORY_TITLE),el('div','sub',STORY.length+' short chapters. Finish a day, get one.'));
+  for(let i=0;i<open;i++)row(v,(i+1)+'. '+STORY[i][0],i<done?'Read':'New. Tap to read',i<done?'<path d="m5 12 5 5 9-10"/>':BOOK,()=>readIt('story',i));
+  if(open<STORY.length)row(v,(open+1)+'. ???','Finish '+(full(today())?'tomorrow':'today')+'\'s habits',LOCK);
+}
+function renderChapter(v){
+  const{kind,i}=reading,[title,paras]=(kind==='story'?STORY:ARTICLES)[i];
+  const words=el('div','words');words.append(el('h2','head',title),...paras.map(t=>el('p',null,t)));
+  const b=el('button','main','Done reading');
+  b.onclick=()=>{if(kind==='story'){db.read=Math.max(db.read||0,i+1);save()}history.back()};
+  v.append(words,b);
+}
+/* ---- Bad day: no scolding on this page ---- */
+function renderBad(v){
+  const ring=el('div','breath'),dot=el('i'),word=el('b'),note=el('div','sub calm','1 minute, slowly');
+  ring.append(dot,word);v.append(el('div','calm','No scolding here.'),ring,note);
+  let shown=false;
+  const tick=()=>{
+    if(shown&&!ring.isConnected)return;
+    shown=true;
+    const s=(Date.now()-badStart)/1000;
+    if(s>=60){word.textContent='Done';note.textContent='Good. You\'re here. That counts.';dot.style.transform='scale(.85)';return}
+    const inn=s%10<4,say=inn?'Breathe in':'Breathe out';
+    if(word.textContent!==say){word.textContent=say;dot.style.transitionDuration=(inn?4:6)+'s';dot.style.transform='scale('+(inn?1:.65)+')'}
+    setTimeout(tick,250);
+  };
+  setTimeout(tick,50);
+  const box=el('div');v.append(box);
+  const paint=()=>{
+    box.textContent='';
+    const t=today(),left=due(t).filter(h=>!did(t,h.id)).sort(byTime);
+    if(badStep===0){const b=el('button','main blue','Then one small habit');b.onclick=()=>{badStep=1;paint()};box.append(b)}
+    else if(badStep===2)box.append(el('p','calm','One done. That\'s enough for today.'));
+    else if(!left.length)box.append(el('p','calm',due(t).length?'Nothing left today. Rest, it\'s okay.':'No habits yet. Drink a glass of water. That counts.'));
+    else{
+      box.append(el('p','calm','Pick just one. The smallest one.'));
+      for(const h of left)row(box,h.name,'Tap when done','<path d="m5 12 5 5 9-10"/>',()=>{(db.log[t]=db.log[t]||[]).push(h.id);save();badStep=2;paint()});
+    }
+  };
+  paint();
+  const help=el('div','help','Too heavy today? Please talk to someone.');
+  const call=(name,num,dial)=>{const a=el('a',null,name+' '+num);a.href='tel:'+dial;return a};
+  help.append(el('br'),call('Befrienders','03-7627 2929','0376272929'),call('Talian HEAL','15555','15555'));
+  v.append(help);
+}
+
 function renderMore(v){
   const open=unlocked();
   const block=(page,title,text,icon,end)=>{
@@ -500,6 +587,8 @@ function renderMore(v){
     '<rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M8 10.5v4M6 12.5h4M15.5 11.5h.01M17.5 13.5h.01"/>',open?arrow:lock);
   block('steps','Steps',num(stepsToday())+' of '+num(STEP_GOAL)+' today',
     '<path d="M8 3c2 0 3 2 3 4.5S10 12 8.5 12 5.500 10 5.500 7.500 6 3 8 3ZM6 15h4.500v1.500a2.250 2.250 0 0 1-4.500 0ZM16 7c2 0 2.500 2 2.500 4.500S17 16 15.500 16 13 14 13 11.500 14 7 16 7ZM13.500 19H18v.500a2.250 2.250 0 0 1-4.500 0Z"/>',arrow);
+  block('read','Read',chaptersOpen()>(db.read||0)?'New chapter waiting':'A story and short reads',BOOK,ARROW);
+  block('bad','Bad day','Breathe, then one small thing','<path d="M12 20S3.500 15 3.500 9A4.500 4.500 0 0 1 12 6.800 4.500 4.500 0 0 1 20.500 9C20.500 15 12 20 12 20Z"/>',ARROW);
 }
 
 function renderSteps(v){
@@ -542,12 +631,12 @@ function dropPage(){
   document.body.append(wrap);wrap.scrollTop=scrollY;
   wrap.animate([{transform:'none'},{transform:'translateX(100%)'}],{duration:260,easing:'ease-in',fill:'forwards'}).onfinish=()=>wrap.remove();
 }
-function openPage(page){sub=page;history.pushState({page},'');render();scrollTo(0,0);slide($('view'),'100%',300)}
+function openPage(page){if(page==='bad'){badStart=Date.now();badStep=0}sub=page;history.pushState({page},'');render();scrollTo(0,0);slide($('view'),'100%',300)}
 /* phone back button: close the game first, then the full screen page */
 addEventListener('popstate',e=>{
   const next=(e.state&&e.state.page)||null;
   dropPanel($('panel'));dropPanel($('packs'));
-  if(sub&&!next)dropPage();
+  if(sub&&(!next||(sub==='chapter'&&next==='read')))dropPage();
   $('sheet').hidden=true;$('panel').hidden=true;$('packs').hidden=true;closeGame();
   sub=next;render();
 });
@@ -561,11 +650,12 @@ function render(){
   const v=$('view');v.textContent='';
   $('tStats').className=tab==='stats'?'on':'';
   $('tMore').className=tab==='more'?'on':'';
+  if(sub==='chapter'&&!reading)sub='read';
   document.body.classList.toggle('paged',!!sub);
   if(sub){
     const bar=el('div','back'),b=el('button');b.innerHTML=svg(24,'<path d="M19 12H5M11 6l-6 6 6 6"/>');b.setAttribute('aria-label','Back');b.onclick=()=>history.back();
-    bar.append(b,el('span',null,sub==='games'?'Games':'Steps'));v.append(bar);
-    ({games:renderGames,steps:renderSteps})[sub](v);
+    bar.append(b,el('span',null,{games:'Games',steps:'Steps',read:'Read',bad:'Bad day'}[sub]||(reading.kind==='story'?'Chapter '+(reading.i+1):'Article')));v.append(bar);
+    ({games:renderGames,steps:renderSteps,read:renderRead,chapter:renderChapter,bad:renderBad})[sub](v);
   }else ({today:renderToday,cal:renderCal,stats:renderStats,more:renderMore})[tab](v);
 }
 
@@ -694,6 +784,7 @@ function merge(a,b){
   for(const h of b.habits)if(!out.habits.some(x=>x.id===h.id))out.habits.push(h);
   for(const k in b.log)out.log[k]=[...new Set([...(out.log[k]||[]),...b.log[k]])];
   for(const f of['steps','best'])for(const k in b[f])out[f][k]=Math.max(out[f][k]||0,b[f][k]);
+  out.read=Math.max(a.read||0,b.read||0);
   return out;
 }
 async function push(){
