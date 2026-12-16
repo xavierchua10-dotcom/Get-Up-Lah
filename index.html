@@ -144,6 +144,10 @@ body.paged header,body.paged nav{display:none}
 .pack small{display:block;font-size:12px;color:var(--dim)}
 .pack button{background:var(--txt);color:var(--bg);border-radius:10px;padding:8px 14px;font-size:13px;font-weight:700}
 .drawer .own{background:transparent;color:var(--txt);border:1px solid var(--ring);margin:4px 0 0}
+#nag{margin-top:12px;border:0}
+#nag[hidden]{display:none}
+#nag small{display:block;font-size:12px;font-weight:400;color:var(--dim)}
+#nag .switch{flex:none}
 </style>
 </head>
 <body>
@@ -198,6 +202,7 @@ body.paged header,body.paged nav{display:none}
       <div class="chips" id="days"></div>
       <p class="q">What time? (optional)</p>
       <input type="time" id="time" aria-label="Time">
+      <button type="button" class="line" id="nag" role="switch" aria-checked="false" hidden><span>Nag me<small>Every 10 min, 5 times. Rings from the 3rd.</small></span><i class="switch"></i></button>
     </div>
     <button class="main" type="submit" id="sheetOk"></button>
     <button class="link" type="button" id="cancel">Cancel</button>
@@ -240,7 +245,25 @@ const fromKey=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)
 const shift=(k,n)=>{const d=fromKey(k);d.setDate(d.getDate()+n);return key(d)};
 const today=()=>key(new Date());
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));saveFailed=false}catch(e){saveFailed=true}};
-function save(){db.at=Date.now();persist();queuePush()}
+function save(){db.at=Date.now();persist();queuePush();nagSync()}
+/* Nag me only works inside the Android app, which does the alarms */
+const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+const nagCall=(method,args)=>window.Capacitor.nativePromise('Nag',method,args||{});
+function nagSync(){
+  if(!NATIVE)return;
+  const recent=[shift(today(),-1),today()];
+  const habits=active().filter(h=>h.nag&&h.time).map(h=>({id:h.id,name:h.name,time:h.time,from:h.from,days:h.days||[0,1,2,3,4,5,6],done:recent.filter(k=>did(k,h.id))}));
+  nagCall('sync',{habits}).catch(()=>{});
+}
+/* take in the "I did it" taps from notifications and the alarm screen */
+async function nagPull(){
+  if(!NATIVE)return;
+  try{
+    const{done}=await nagCall('takeDone');
+    for(const d of done)if(db.habits.some(h=>h.id===d.id)&&!did(d.date,d.id))(db.log[d.date]=db.log[d.date]||[]).push(d.id);
+    if(done.length){save();render()}else nagSync();
+  }catch(e){}
+}
 /* habits that counted on day k (removed ones stay in history) */
 const weekday=k=>(fromKey(k).getDay()+6)%7;
 const due=k=>db.habits.filter(h=>h.from<=k&&(!h.to||k<h.to)&&(!h.days||h.days.includes(weekday(k))));
@@ -552,9 +575,18 @@ function openSheet(mode){
   $('schedule').hidden=steps;
   for(const b of $('days').children)b.setAttribute('aria-pressed',true);
   $('time').value='';
+  $('nag').hidden=!NATIVE||steps;$('nag').setAttribute('aria-checked','false');
   $('sheet').hidden=false;i.focus();
 }
 $('cancel').onclick=closeAdd;
+$('nag').onclick=async()=>{
+  const on=$('nag').getAttribute('aria-checked')!=='true';
+  $('nag').setAttribute('aria-checked',on);
+  if(!on)return;
+  try{
+    if(!(await nagCall('permit')).granted){$('nag').setAttribute('aria-checked','false');alert('Allow notifications first, or I can\'t nag you.')}
+  }catch(e){}
+};
 $('form').onsubmit=e=>{
   e.preventDefault();
   const name=$('input').value.trim();
@@ -569,6 +601,10 @@ $('form').onsubmit=e=>{
   const h={id:newId(),name,from:today()};
   if(days.length<7)h.days=days;
   if($('time').value)h.time=$('time').value;
+  if($('nag').getAttribute('aria-checked')==='true'){
+    if(!h.time)return alert('Set a time first lah.');
+    h.nag=true;
+  }
   db.habits.push(h);editing=false;save();closeAdd();render();
 };
 $('tToday').onclick=()=>{tab='today';render()};
@@ -674,6 +710,7 @@ $('signout').onclick=signOutNow;
 $('panelGoogle').onclick=()=>google($('perr'));
 $('guest').onclick=()=>{if(stored('getuplah.who')!=='google')store('getuplah.who','guest');showWelcome(false);render()};
 $('google').onclick=()=>google($('err'));
+if(NATIVE){$('panelGoogle').style.display='none';if(!stored('getuplah.who'))store('getuplah.who','guest')}
 if(!stored('getuplah.who'))showWelcome(true);
 addEventListener('online',()=>{loadFirebase();sync()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
@@ -681,10 +718,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 /* roll over at midnight and when the app is reopened */
 let shown=today();
 const refresh=()=>{if(shown!==today()){shown=today();month=picked=null}render()};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();nagPull()}});
 setInterval(()=>{if(shown!==today())refresh()},60000);
-paintTheme();render();loadFirebase();
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+paintTheme();render();loadFirebase();nagPull();
+if(!NATIVE&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>

@@ -1,0 +1,7 @@
+{
+  "name": "get-up-lah-android",
+  "private": true,
+  "scripts": { "copy": "node copy.js" },
+  "dependencies": { "@capacitor/android": "^6", "@capacitor/core": "^6" },
+  "devDependencies": { "@capacitor/cli": "^6" }
+}
