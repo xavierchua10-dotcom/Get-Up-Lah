@@ -102,9 +102,32 @@ body.paged header,body.paged nav{display:none}
 .count{text-align:center;padding:24px 0 6px}
 .count b{display:block;font-size:56px;line-height:1.1}
 .count small{color:var(--dim)}
+.welcome{position:fixed;inset:0;z-index:10;background:var(--red);display:flex;flex-direction:column;overflow:auto}
+.welcome[hidden]{display:none}
+.hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:24px;text-align:center}
+.hero svg{width:88px;height:88px;margin-bottom:10px}
+.hero b{font-size:34px;font-weight:800}
+.hero span{font-size:17px}
+.choose{background:var(--card);border-radius:28px 28px 0 0;padding:14px 20px calc(22px + env(safe-area-inset-bottom));width:100%;max-width:480px;margin:0 auto;text-align:center}
+.choose .alt{background:transparent;color:var(--txt);border:1px solid var(--ring)}
+.choose p{font-size:12px;color:var(--dim);margin-top:10px}
+.choose .err{color:var(--warn);font-size:13px}
+.choose .err:empty{display:none}
 </style>
 </head>
 <body>
+<div class="welcome" id="welcome" hidden>
+  <div class="hero">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2 2M7 4 4 6.5M17 4l3 2.5"/></svg>
+    <b>Get Up Lah</b><span>Still sleeping ah?</span>
+  </div>
+  <div class="choose">
+    <button class="main" id="google">Continue with Google</button>
+    <button class="main alt" id="guest">Continue as guest</button>
+    <p>Guest habits stay on this phone only.</p>
+    <p class="err" id="err" role="alert"></p>
+  </div>
+</div>
 <header>
   <div><h1>Get Up <span>Lah</span></h1><div class="date" id="date"></div></div>
   <div class="side"><div class="pill" id="streak"></div><button id="theme"></button></div>
@@ -127,10 +150,12 @@ body.paged header,body.paged nav{display:none}
     <button class="link" type="button" id="cancel">Cancel</button>
   </form>
 </div>
+<script src="firebase-config.js"></script>
 <script>
 const KEY='getuplah.v1';
 let db={habits:[],log:{}};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.habits))db=s}catch(e){}
+let fb=null,user=null,ready=false,syncing=false,pushed=null,pushTimer;
 let tab='today',sub=null,sheetMode='habit',editing=false,month=null,picked=null,saveFailed=false;
 
 const GAMES = [
@@ -161,7 +186,8 @@ const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const fromKey=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
 const shift=(k,n)=>{const d=fromKey(k);d.setDate(d.getDate()+n);return key(d)};
 const today=()=>key(new Date());
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));saveFailed=false}catch(e){saveFailed=true}};
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));saveFailed=false}catch(e){saveFailed=true}};
+function save(){db.at=Date.now();persist();queuePush()}
 /* habits that counted on day k (removed ones stay in history) */
 const due=k=>db.habits.filter(h=>h.from<=k&&(!h.to||k<h.to));
 const did=(k,id)=>(db.log[k]||[]).includes(id);
@@ -359,13 +385,16 @@ function renderMore(v){
     const b=el('button','block'),art=el('span','art'),txt=el('span','txt');
     art.innerHTML=svg(28,icon);txt.append(el('b',null,title),el('small',null,text));
     b.append(art,txt);b.insertAdjacentHTML('beforeend',svg(20,end));
-    b.onclick=()=>openPage(page);v.append(b);
+    b.onclick=page==='account'?account:()=>openPage(page);v.append(b);
   };
   const arrow='<path d="m9 5 7 7-7 7"/>',lock='<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
   block('games','Games',GAMES.length+' games. '+(open?'Unlocked for today':'Finish habits to unlock'),
     '<rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M8 10.5v4M6 12.5h4M15.5 11.5h.01M17.5 13.5h.01"/>',open?arrow:lock);
   block('steps','Steps',num(stepsToday())+' of '+num(STEP_GOAL)+' today',
     '<path d="M8 3c2 0 3 2 3 4.5S10 12 8.5 12 5.500 10 5.500 7.500 6 3 8 3ZM6 15h4.500v1.500a2.250 2.250 0 0 1-4.500 0ZM16 7c2 0 2.500 2 2.500 4.500S17 16 15.500 16 13 14 13 11.500 14 7 16 7ZM13.500 19H18v.500a2.250 2.250 0 0 1-4.500 0Z"/>',arrow);
+  const mail=user&&user.email,signed=stored('getuplah.who')==='google';
+  block('account','Account',!signed?'Guest. Sign in to back up':!user?'Tap to sign in again':(mail||'Signed in')+(backedUp()?'. Backed up':'. Not backed up yet'),
+    '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-5.5 8-5.5s6.5 1.5 8 5.5"/>',arrow);
 }
 
 function renderSteps(v){
@@ -438,12 +467,96 @@ $('tStats').onclick=()=>{tab='stats';editing=false;render()};
 
 $('tMore').onclick=()=>{tab='more';editing=false;render()};
 
+/* ---- sign in and backup ---- */
+const stored=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const store=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+const userDoc=()=>fb.doc(fb.db,'users',user.uid);
+const backedUp=()=>ready&&pushed===(db.at||0);
+const showWelcome=on=>{$('welcome').hidden=!on;$('err').textContent=''};
+
+async function loadFirebase(){
+  if(!window.FIREBASE_CONFIG||fb)return;
+  const base='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+  try{
+    const[app,auth,store_]=await Promise.all([import(base+'app.js'),import(base+'auth.js'),import(base+'firestore.js')]);
+    const a=app.initializeApp(window.FIREBASE_CONFIG);
+    fb={...auth,...store_,auth:auth.getAuth(a),db:store_.getFirestore(a)};
+    fb.onAuthStateChanged(fb.auth,u=>{user=u;ready=false;if(u){store('getuplah.who','google');showWelcome(false);sync()}render()});
+  }catch(e){}
+}
+
+/* first sign in on this phone: keep both the guest habits and the backed up ones */
+function merge(a,b){
+  const out={habits:[...a.habits],log:{...a.log},steps:{...a.steps},best:{...a.best}};
+  for(const h of b.habits)if(!out.habits.some(x=>x.id===h.id))out.habits.push(h);
+  for(const k in b.log)out.log[k]=[...new Set([...(out.log[k]||[]),...b.log[k]])];
+  for(const f of['steps','best'])for(const k in b[f])out[f][k]=Math.max(out[f][k]||0,b[f][k]);
+  return out;
+}
+async function push(){
+  const at=db.at||0;
+  await fb.setDoc(userDoc(),{data:JSON.stringify(db),at});
+  pushed=at;
+}
+function queuePush(){
+  clearTimeout(pushTimer);
+  if(ready&&user)pushTimer=setTimeout(()=>push().then(render).catch(()=>{}),800);
+}
+async function sync(){
+  if(!user||syncing)return;
+  syncing=true;
+  try{
+    const snap=await fb.getDocFromServer(userDoc());
+    const cloud=snap.exists()?JSON.parse(snap.data().data):null;
+    const owner=stored('getuplah.uid');
+    if(owner&&owner!==user.uid){
+      await fb.signOut(fb.auth);showWelcome(true);
+      $('err').textContent='This phone has another account\'s habits. Sign in with that account.';
+    }else{
+      if(!owner){
+        if(cloud)db=merge(cloud,db);
+        db.at=Date.now();persist();store('getuplah.uid',user.uid);ready=true;await push();
+      }else if(cloud&&(cloud.at||0)>(db.at||0)){
+        db=cloud;persist();pushed=db.at;ready=true;
+      }else{
+        ready=true;
+        if(cloud&&(cloud.at||0)===(db.at||0))pushed=db.at||0;else await push();
+      }
+    }
+  }catch(e){}
+  syncing=false;render();
+}
+async function account(){
+  if(stored('getuplah.who')!=='google'||!user){showWelcome(true);return}
+  if(!confirm('Sign out? Your habits stay in your account and leave this phone.'))return;
+  try{
+    if(!ready)throw 0;
+    await Promise.race([push(),new Promise((_,no)=>setTimeout(no,8000))]);
+  }catch(e){alert('Could not back up. Check your internet and try again.');return}
+  clearTimeout(pushTimer);ready=false;
+  await fb.signOut(fb.auth);
+  db={habits:[],log:{}};persist();store('getuplah.uid',null);store('getuplah.who',null);
+  tab='today';showWelcome(true);render();
+}
+$('guest').onclick=()=>{if(stored('getuplah.who')!=='google')store('getuplah.who','guest');showWelcome(false)};
+$('google').onclick=()=>{
+  const err=$('err');err.textContent='';
+  if(!window.FIREBASE_CONFIG){err.textContent='Google sign-in isn\'t set up yet. Use guest for now.';return}
+  if(!fb){err.textContent='No connection yet. Try again.';loadFirebase();return}
+  fb.signInWithPopup(fb.auth,new fb.GoogleAuthProvider()).catch(e=>{
+    if(!/popup-closed|cancelled-popup/.test(e.code))err.textContent='Sign in failed ('+(e.code||'unknown')+').';
+  });
+};
+if(!stored('getuplah.who'))showWelcome(true);
+addEventListener('online',()=>{loadFirebase();sync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+
 /* roll over at midnight and when the app is reopened */
 let shown=today();
 const refresh=()=>{if(shown!==today()){shown=today();month=picked=null}render()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 setInterval(()=>{if(shown!==today())refresh()},60000);
-paintTheme();render();
+paintTheme();render();loadFirebase();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
