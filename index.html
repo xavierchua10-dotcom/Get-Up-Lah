@@ -139,7 +139,19 @@ body.paged header,body.paged nav{display:none}
 .chips{display:flex;gap:5px;margin-top:6px}
 .chips button{flex:1;min-width:0;padding:10px 0;border-radius:10px;background:var(--bg);font-size:13px;font-weight:700}
 .chips button[aria-pressed=true]{background:var(--red);color:#fff}
-#time{margin-top:6px;color:var(--txt)}
+.timebtn{display:block;width:100%;text-align:left;margin-top:6px;padding:12px 14px;border-radius:12px;background:var(--bg);border:2px solid var(--line);color:var(--txt);font-size:16px}
+.wheels{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:24px}
+.wheel{flex:1;min-width:0;height:132px;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;background:var(--bg);border-radius:12px;text-align:center}
+.wheel::-webkit-scrollbar{display:none}
+.wheel:before,.wheel:after{content:'';display:block;height:44px}
+.wheel div{height:44px;line-height:44px;scroll-snap-align:center;font-size:20px;color:var(--dim);cursor:pointer}
+.wheel div.s{font-size:28px;font-weight:800;color:var(--txt)}
+.ampm{display:flex;flex-direction:column;gap:8px;flex:none;width:68px}
+.ampm button{height:44px;border-radius:12px;background:var(--bg);font-size:15px;font-weight:700}
+.ampm button[aria-pressed=true]{background:var(--red);color:#fff}
+.clockend{display:flex;justify-content:space-between}
+.clockend .link{margin:4px 0 0}
+.countdown{margin-top:8px;background:var(--soft);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:700;text-align:center}
 .drawer h3{font-size:18px;margin-bottom:12px}
 .pack{display:flex;align-items:center;gap:12px;background:var(--bg);border-radius:16px;padding:12px;margin-bottom:8px}
 .pack .art{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
@@ -272,7 +284,13 @@ button.pill{display:flex;align-items:center;gap:6px}
       <p class="q">Times a day</p>
       <div class="times"><button type="button" id="timesDown" aria-label="Fewer times">−</button><b id="timesVal">1</b><button type="button" id="timesUp" aria-label="More times">+</button></div>
       <p class="q">What time? (optional)</p>
-      <input type="time" id="time" aria-label="Time">
+      <input type="hidden" id="time">
+      <button type="button" class="timebtn" id="timeBtn" aria-label="Time" aria-expanded="false">--:--</button>
+      <div id="clockbox" hidden>
+        <div class="wheels"><div class="wheel" id="hr" tabindex="0" role="spinbutton" aria-label="Hour"></div><b>:</b><div class="wheel" id="mi" tabindex="0" role="spinbutton" aria-label="Minute"></div><div class="ampm"><button type="button" id="am">AM</button><button type="button" id="pm">PM</button></div></div>
+        <div class="clockend"><button type="button" class="link" id="noTime">No time</button><button type="button" class="link" id="timeDone">Done</button></div>
+      </div>
+      <p class="countdown" id="left" hidden></p>
       <button type="button" class="line" id="nag" role="switch" aria-checked="false" hidden><span>Nag me<small>Every 10 min, 5 times. Rings from the 3rd.</small></span><i class="switch"></i></button>
     </div>
     <button class="main" type="submit" id="sheetOk"></button>
@@ -880,17 +898,77 @@ $('own').onclick=()=>{$('packs').hidden=true;openSheet('habit')};
 $('packs').onclick=e=>{if(e.target===$('packs'))closeAdd()};
 DAYS.forEach(d=>{
   const b=el('button',null,d[0]);b.type='button';b.setAttribute('aria-label',d);
-  b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');
+  b.onclick=()=>{b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');showTime()};
   $('days').append(b);
 });
 let target=null,times=1;
+/* ---- time wheels and countdown ---- */
+/* Same rule as the Android alarms: the set time, then every 10 min, 5 times. */
+function nextTime(now,h,m,days,nag,from,done){
+  for(let o=-1;o<=8;o++){
+    const day=new Date(now.getFullYear(),now.getMonth(),now.getDate()+o,h,m),k=key(day);
+    if(!days.includes((day.getDay()+6)%7)||k<from||done(k))continue;
+    for(let i=0;i<(nag?5:1);i++){const at=new Date(+day+i*600000);if(at>now)return{at,i}}
+  }
+}
+function untilText(now,at){
+  const mins=Math.ceil((at-now)/60000),h=Math.floor(mins/60);
+  const span=mins>=2880?Math.floor(mins/1440)+' d'+(h%24?' '+h%24+' h':''):[h?h+' h':'',mins%60?mins%60+' min':''].filter(Boolean).join(' ');
+  const ahead=Math.round((new Date(at.getFullYear(),at.getMonth(),at.getDate())-new Date(now.getFullYear(),now.getMonth(),now.getDate()))/864e5);
+  return span+' ('+(ahead===0?'today':ahead===1?'tomorrow':DAYS[(at.getDay()+6)%7])+')';
+}
+const timeParts=()=>$('time').value.split(':').map(Number);
+function showTime(){
+  const v=$('time').value,open=!$('clockbox').hidden;
+  $('timeBtn').setAttribute('aria-expanded',open);
+  if(!v){$('timeBtn').textContent='--:--';$('left').hidden=true;return}
+  const[h,m]=timeParts(),now=new Date(),edit=sheetMode==='edit'&&target;
+  $('timeBtn').textContent=(h%12||12)+':'+pad(m)+(h<12?' AM':' PM');
+  $('am').setAttribute('aria-pressed',h<12);$('pm').setAttribute('aria-pressed',h>=12);
+  const days=[...$('days').children].flatMap((b,i)=>b.getAttribute('aria-pressed')==='true'?[i]:[]);
+  const nag=NATIVE&&$('nag').getAttribute('aria-checked')==='true';
+  const next=nextTime(now,h,m,days,nag,edit?target.from:key(now),k=>!!edit&&did(k,target.id));
+  $('left').hidden=!next;
+  if(next)$('left').textContent=(nag?(next.i?'Next':'First')+' nag in ':'Starts in ')+untilText(now,next.at)+(NATIVE&&!nag?'. Nag me is off.':'');
+}
+function putTime(h,m){$('time').value=pad(h)+':'+pad(m);showTime()}
+/* A wheel that goes round: the list is repeated and jumps back to the middle copy when it stops. */
+function wheel(id,values,pick){
+  const box=$(id),n=values.length;let sel=-1,idle;
+  for(let r=0;r<5*n;r++){const d=el('div',null,values[r%n]);d.onclick=()=>box.scrollTo({top:r*44,behavior:'smooth'});box.append(d)}
+  const mark=i=>{if(sel>=0)box.children[sel].classList.remove('s');sel=i;box.children[i].classList.add('s');box.setAttribute('aria-valuetext',values[i%n])};
+  box.onscroll=()=>{
+    if($('clockbox').hidden)return;
+    const i=Math.max(0,Math.min(5*n-1,Math.round(box.scrollTop/44)));
+    if(i!==sel){mark(i);pick(i%n)}
+    clearTimeout(idle);
+    idle=setTimeout(()=>{const home=2*n+i%n;if(!$('clockbox').hidden&&i!==home&&Math.round(box.scrollTop/44)===i){box.scrollTop=home*44;mark(home)}},160);
+  };
+  box.onkeydown=e=>{const d=e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0;if(!d)return;e.preventDefault();box.scrollTop=(sel+d)*44;box.onscroll()};
+  return i=>{box.scrollTop=(2*n+i)*44;mark(2*n+i)};
+}
+const setHour=wheel('hr',Array.from({length:12},(_,i)=>String(i+1)),i=>{const[h,m]=timeParts();putTime((i+1)%12+(h<12?0:12),m)});
+const setMinute=wheel('mi',Array.from({length:60},(_,i)=>String(i).padStart(2,'0')),i=>putTime(timeParts()[0],i));
+function closeClock(){$('clockbox').hidden=true;showTime()}
+$('timeBtn').onclick=()=>{
+  if(!$('clockbox').hidden)return closeClock();
+  $('input').blur();
+  if(!$('time').value)$('time').value=pad((new Date().getHours()+1)%24)+':00';
+  $('clockbox').hidden=false;
+  const[h,m]=timeParts();setHour((h%12||12)-1);setMinute(m);showTime();
+  $('clockbox').scrollIntoView({block:'nearest'});
+};
+for(const id of['am','pm'])$(id).onclick=()=>{const[h,m]=timeParts();putTime(h%12+(id==='pm'?12:0),m)};
+$('noTime').onclick=()=>{$('time').value='';closeClock()};
+$('timeDone').onclick=closeClock;
+setInterval(()=>{if(!$('sheet').hidden)showTime()},15000);
 function setTimes(n){times=Math.max(1,Math.min(20,n));$('timesVal').textContent=times}
 $('timesDown').onclick=()=>setTimes(times-1);$('timesUp').onclick=()=>setTimes(times+1);
 function openEdit(h){
   openSheet('edit');target=h;
   $('input').value=h.name;$('time').value=h.time||'';setTimes(timesOf(h));
   [...$('days').children].forEach((b,i)=>b.setAttribute('aria-pressed',!h.days||h.days.includes(i)));
-  $('nag').setAttribute('aria-checked',!!h.nag);
+  $('nag').setAttribute('aria-checked',!!h.nag);showTime();
   history.pushState({add:1},'');
 }
 $('drop').onclick=()=>{remove(target);if(target.to)closeAdd()};
@@ -919,17 +997,17 @@ function openSheet(mode){
   i.value=steps&&stepsToday()?stepsToday():'';
   $('schedule').hidden=steps;
   for(const b of $('days').children)b.setAttribute('aria-pressed',true);
-  $('time').value='';setTimes(1);
+  $('time').value='';$('clockbox').hidden=true;showTime();setTimes(1);
   $('nag').hidden=!NATIVE||steps;$('nag').setAttribute('aria-checked','false');
   $('sheet').hidden=false;i.focus();
 }
 $('cancel').onclick=closeAdd;
 $('nag').onclick=async()=>{
   const on=$('nag').getAttribute('aria-checked')!=='true';
-  $('nag').setAttribute('aria-checked',on);
+  $('nag').setAttribute('aria-checked',on);showTime();
   if(!on)return;
   try{
-    if(!(await nagCall('permit')).granted){$('nag').setAttribute('aria-checked','false');alert('Allow notifications first, or I can\'t nag you.')}
+    if(!(await nagCall('permit')).granted){$('nag').setAttribute('aria-checked','false');showTime();alert('Allow notifications first, or I can\'t nag you.')}
   }catch(e){}
 };
 $('form').onsubmit=e=>{
