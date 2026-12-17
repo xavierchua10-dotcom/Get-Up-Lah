@@ -770,7 +770,7 @@ async function deleteAll(){
     }
     armed=false;
     db={habits:[],log:{}};persist();
-    for(const k of['getuplah.uid','getuplah.who',...GAME_KEYS])store(k,null);
+    for(const k of['getuplah.uid','getuplah.who','getuplah.synced',...GAME_KEYS])store(k,null);
     nagSync();history.back();tab='today';showWelcome(true);render();
   }catch(e){note.textContent='Could not delete. Check your internet and try again.'}
 }
@@ -1091,15 +1091,16 @@ function merge(a,b){
 async function push(){
   const at=db.at||0;
   await fb.setDoc(userDoc(),{data:JSON.stringify(db),at});
-  pushed=at;
+  pushed=at;store('getuplah.synced',at);
 }
 function queuePush(){
   clearTimeout(pushTimer);
-  if(ready&&user)pushTimer=setTimeout(()=>push().then(render).catch(()=>{}),800);
+  if(user)pushTimer=setTimeout(()=>ready?push().then(render).catch(()=>{}):sync(),800);
 }
+/* If the phone and the backup both changed since they last met, merge them: never wipe one with the other. */
 async function sync(){
   if(!user||syncing)return;
-  syncing=true;
+  syncing=true;ready=false;clearTimeout(pushTimer);
   try{
     const snap=await fb.getDocFromServer(userDoc());
     const cloud=snap.exists()?JSON.parse(snap.data().data):null;
@@ -1108,14 +1109,16 @@ async function sync(){
       await fb.signOut(fb.auth);showWelcome(true);
       $('err').textContent='This phone has another account\'s habits. Sign in with that account.';
     }else{
-      if(!owner){
-        if(cloud)db=merge(cloud,db);
-        db.at=Date.now();persist();store('getuplah.uid',user.uid);ready=true;await push();
-      }else if(cloud&&(cloud.at||0)>(db.at||0)){
-        db=cloud;persist();pushed=db.at;ready=true;
+      store('getuplah.uid',user.uid);
+      const synced=+(stored('getuplah.synced')??-1);
+      const theyChanged=!!cloud&&(!owner||(cloud.at||0)!==synced);
+      const weChanged=!owner||(db.at||0)!==synced;
+      if(theyChanged&&!weChanged){
+        db=cloud;persist();pushed=db.at||0;store('getuplah.synced',pushed);ready=true;nagSync();
       }else{
+        if(theyChanged){db=merge(cloud,db);db.at=Date.now();persist();nagSync()}
         ready=true;
-        if(cloud&&(cloud.at||0)===(db.at||0))pushed=db.at||0;else await push();
+        if(theyChanged||weChanged||!cloud)await push();else pushed=db.at||0;
       }
     }
   }catch(e){}
@@ -1129,7 +1132,7 @@ async function signOutNow(){
   }catch(e){alert('Could not back up. Check your internet and try again.');return}
   clearTimeout(pushTimer);ready=false;
   await fb.signOut(fb.auth);
-  db={habits:[],log:{}};persist();store('getuplah.uid',null);store('getuplah.who',null);
+  db={habits:[],log:{}};persist();store('getuplah.uid',null);store('getuplah.who',null);store('getuplah.synced',null);
   history.back();tab='today';showWelcome(true);render();
 }
 function google(err){
