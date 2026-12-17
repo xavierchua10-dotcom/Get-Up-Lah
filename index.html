@@ -159,9 +159,19 @@ body.paged header,body.paged nav{display:none}
 .pack b{display:block}
 .pack small{display:block;font-size:12px;color:var(--dim)}
 .pack button{background:var(--txt);color:var(--bg);border-radius:10px;padding:8px 14px;font-size:13px;font-weight:700}
+.pack.mine{border:1px solid var(--red)}
+.pack button.edit{background:none;color:var(--dim);font-weight:400;padding:8px 4px}
+.rline{display:flex;justify-content:space-between;gap:10px;width:100%;background:var(--bg);border-radius:12px;padding:14px;margin-top:8px;text-align:left;font-weight:600}
+.rline small{font-size:12px;font-weight:400;color:var(--dim);flex:none}
+#routineAdd{margin:8px 0 0;background:transparent;color:var(--txt);border:1px solid var(--ring)}
 .drawer .own{background:transparent;color:var(--txt);border:1px solid var(--ring);margin:4px 0 0}
 #nag{margin-top:12px;border:0}
 #nag[hidden]{display:none}
+#left.off{display:none}
+#routineNag{margin-top:12px;border:0}
+#routineNag[hidden]{display:none}
+#routineNag small{display:block;font-size:12px;font-weight:400;color:var(--dim)}
+#routineNag .switch{flex:none}
 #nag small{display:block;font-size:12px;font-weight:400;color:var(--dim)}
 #nag .switch{flex:none}
 .stage{position:relative;overflow-x:clip;margin:0 -16px;padding:0 16px}
@@ -274,15 +284,25 @@ button.pill{display:flex;align-items:center;gap:6px}
   <button class="main" type="button" id="shareGo">Share to story</button>
   <button class="link" type="button" id="shareNo">Cancel</button>
 </div></div>
+<div class="sheet" id="routine" hidden><div class="box">
+  <b>My routine</b>
+  <div id="routineList"></div>
+  <button class="main own" type="button" id="routineAdd">+ Add to routine</button>
+  <button type="button" class="line" id="routineNag" role="switch" aria-checked="false" hidden><span>Nag me for all<small>Only habits with a time</small></span><i class="switch"></i></button>
+  <button class="main" type="button" id="routineSave">Save routine</button>
+  <button class="link" type="button" id="routineNo">Cancel</button>
+</div></div>
 <div class="sheet" id="sheet" hidden>
   <form id="form">
     <b id="sheetTitle"></b>
     <input id="input" maxlength="40" placeholder="e.g. Read 10 pages" autocomplete="off">
     <div id="schedule">
+      <div id="daypart">
       <p class="q">Which days?</p>
       <div class="chips" id="days"></div>
       <p class="q">Times a day</p>
       <div class="times"><button type="button" id="timesDown" aria-label="Fewer times">−</button><b id="timesVal">1</b><button type="button" id="timesUp" aria-label="More times">+</button></div>
+      </div>
       <p class="q">What time? (optional)</p>
       <input type="hidden" id="time">
       <button type="button" class="timebtn" id="timeBtn" aria-label="Time" aria-expanded="false">--:--</button>
@@ -838,7 +858,7 @@ addEventListener('popstate',e=>{
   const next=(e.state&&e.state.page)||null;
   dropPanel($('panel'));dropPanel($('packs'));
   if(sub&&(!next||(sub==='chapter'&&next==='read')))dropPage();
-  $('sheet').hidden=true;$('sickAsk').hidden=true;$('share').hidden=true;$('panel').hidden=true;$('packs').hidden=true;closeGame();
+  $('sheet').hidden=true;$('sickAsk').hidden=true;$('share').hidden=true;$('panel').hidden=true;$('packs').hidden=true;$('routine').hidden=true;closeGame();
   sub=next;render();
 });
 
@@ -878,8 +898,74 @@ const PACKS=[
 ];
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const missing=p=>p.habits.filter(n=>!active().some(h=>h.name.toLowerCase()===n.toLowerCase()));
+/* ---- my routine: your own day, saved once and added in one tap ---- */
+const hm=t=>{const[h,m]=t.split(':').map(Number);return(h%12||12)+':'+pad(m)+(h<12?' AM':' PM')};
+const routineItems=()=>(db.routine&&db.routine.items)||[];
+function routineSummary(){
+  const items=routineItems(),times=items.map(i=>i.time).filter(Boolean).sort(),count=items.length+' habit'+(items.length===1?'':'s');
+  if(!times.length)return count;
+  return count+', '+hm(times[0])+(times[0]===times[times.length-1]?'':' to '+hm(times[times.length-1]));
+}
+function routineMissing(){
+  const have=new Set(active().map(h=>h.name.toLowerCase()));
+  return routineItems().filter(i=>{const n=i.name.toLowerCase();if(have.has(n))return false;have.add(n);return true});
+}
+async function addRoutine(){
+  const nag=db.routine.nag;
+  if(nag&&NATIVE)await nagCall('permit').catch(()=>{});
+  for(const i of routineMissing()){
+    const h={id:newId(),name:i.name,from:today()};
+    if(i.time){h.time=i.time;if(nag)h.nag=true}
+    db.habits.push(h);
+  }
+  save();closeAdd();render();
+}
+function routineCard(){
+  const made=routineItems().length>0,left=routineMissing();
+  const row=el('div','pack mine'),txt=el('span','txt'),b=el('button',null,!made?'Make':left.length?'Add all':'Added');
+  txt.append(el('b',null,'My routine'),el('small',null,made?routineSummary():'Your whole day in one tap'));
+  row.append(txt);
+  if(made){const e=el('button','edit','Edit');e.setAttribute('aria-label','Edit my routine');e.onclick=openRoutine;row.append(e)}
+  b.disabled=made&&!left.length;b.id='routineGo';b.onclick=made?addRoutine:openRoutine;row.append(b);
+  return row;
+}
+let draft=[];
+function drawRoutine(){
+  const box=$('routineList');box.textContent='';
+  draft.forEach((it,i)=>{
+    const b=el('button','rline');b.type='button';
+    b.append(el('span',null,it.name),el('small',null,it.time?hm(it.time):'No time'));
+    b.onclick=()=>openItem(i);box.append(b);
+  });
+}
+function openRoutine(){
+  draft=routineItems().map(i=>({...i}));
+  $('routineNag').hidden=!NATIVE;$('routineNag').setAttribute('aria-checked',!!(db.routine&&db.routine.nag));
+  drawRoutine();$('packs').hidden=true;$('routine').hidden=false;
+}
+let itemAt=-1;
+function openItem(i){
+  itemAt=i;openSheet('item');
+  if(i>=0){$('input').value=draft[i].name;$('time').value=draft[i].time||'';showTime();$('drop').hidden=false}
+}
+function closeItem(){$('sheet').hidden=true;drawRoutine()}
+$('routineAdd').onclick=()=>openItem(-1);
+$('routineNag').onclick=async()=>{
+  const b=$('routineNag'),on=b.getAttribute('aria-checked')!=='true';
+  b.setAttribute('aria-checked',on);
+  if(on&&!(await nagCall('permit').catch(()=>({granted:true}))).granted){b.setAttribute('aria-checked','false');alert('Allow notifications first, or I can\'t nag you.')}
+};
+$('routineSave').onclick=()=>{
+  db.routine={items:draft,at:Date.now()};
+  if($('routineNag').getAttribute('aria-checked')==='true')db.routine.nag=true;
+  save();$('routine').hidden=true;render();showPacks();
+};
+$('routineNo').onclick=()=>{$('routine').hidden=true;showPacks()};
 function openAdd(){
-  const box=$('packList');box.textContent='';
+  showPacks();history.pushState({add:1},'');
+}
+function showPacks(){
+  const box=$('packList');box.textContent='';box.append(routineCard());
   for(const p of PACKS){
     const row=el('div','pack'),art=el('span','art'),txt=el('span','txt'),left=missing(p),b=el('button',null,left.length?'Add':'Added');
     art.style.background=p.bg;art.style.color=p.fg;art.innerHTML=svg(24,p.icon);
@@ -888,7 +974,7 @@ function openAdd(){
     b.onclick=()=>{for(const n of missing(p))db.habits.push({id:newId(),name:n,from:today()});save();closeAdd();render()};
     row.append(art,txt,b);box.append(row);
   }
-  $('packs').hidden=false;history.pushState({add:1},'');
+  $('packs').hidden=false;
 }
 function closeAdd(){
   dropPanel($('packs'));$('packs').hidden=true;$('sheet').hidden=true;
@@ -971,7 +1057,10 @@ function openEdit(h){
   $('nag').setAttribute('aria-checked',!!h.nag);showTime();
   history.pushState({add:1},'');
 }
-$('drop').onclick=()=>{remove(target);if(target.to)closeAdd()};
+$('drop').onclick=()=>{
+  if(sheetMode==='item'){draft.splice(itemAt,1);return closeItem()}
+  remove(target);if(target.to)closeAdd();
+};
 function saveEdit(h,name,days){
   const t=today(),next=days.length<7?days:undefined,time=$('time').value;
   const nag=NATIVE?$('nag').getAttribute('aria-checked')==='true':!!h.nag&&!!time;
@@ -989,19 +1078,20 @@ function saveEdit(h,name,days){
   save();closeAdd();render();
 }
 function openSheet(mode){
-  sheetMode=mode;const steps=mode==='steps',i=$('input');
-  $('sheetTitle').textContent=steps?'Steps today. No cheating.':mode==='edit'?'Edit habit':'New habit. Don\'t just add, do it.';
-  $('sheetOk').textContent=mode==='habit'?'Add it':'Save';
+  sheetMode=mode;const steps=mode==='steps',item=mode==='item',i=$('input');
+  $('sheetTitle').textContent=item?'My routine':steps?'Steps today. No cheating.':mode==='edit'?'Edit habit':'New habit. Don\'t just add, do it.';
+  $('sheetOk').textContent=mode==='habit'?'Add it':item?'OK':'Save';
+  $('drop').textContent=item?'Remove':'Remove habit';$('daypart').hidden=item;$('left').classList.toggle('off',item);
   $('drop').hidden=mode!=='edit';
-  i.inputMode=steps?'numeric':'text';i.maxLength=steps?6:40;i.placeholder=steps?'e.g. 3200':'e.g. Read 10 pages';
+  i.inputMode=steps?'numeric':'text';i.maxLength=steps?6:40;i.placeholder=steps?'e.g. 3200':item?'e.g. Wake up':'e.g. Read 10 pages';
   i.value=steps&&stepsToday()?stepsToday():'';
   $('schedule').hidden=steps;
   for(const b of $('days').children)b.setAttribute('aria-pressed',true);
   $('time').value='';$('clockbox').hidden=true;showTime();setTimes(1);
-  $('nag').hidden=!NATIVE||steps;$('nag').setAttribute('aria-checked','false');
+  $('nag').hidden=!NATIVE||steps||item;$('nag').setAttribute('aria-checked','false');
   $('sheet').hidden=false;i.focus();
 }
-$('cancel').onclick=closeAdd;
+$('cancel').onclick=()=>sheetMode==='item'?closeItem():closeAdd();
 $('nag').onclick=async()=>{
   const on=$('nag').getAttribute('aria-checked')!=='true';
   $('nag').setAttribute('aria-checked',on);showTime();
@@ -1018,6 +1108,12 @@ $('form').onsubmit=e=>{
     if(!/^\d{1,6}$/.test(name))return $('input').select();
     db.steps=db.steps||{};db.steps[today()]=+name;
     $('sheet').hidden=true;save();return render();
+  }
+  if(sheetMode==='item'){
+    const it={name};if($('time').value)it.time=$('time').value;
+    if(itemAt<0)draft.push(it);else draft[itemAt]=it;
+    draft.sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+    return closeItem();
   }
   const days=[...$('days').children].flatMap((b,i)=>b.getAttribute('aria-pressed')==='true'?[i]:[]);
   if(!days.length)return alert('Pick at least one day lah.');
@@ -1080,6 +1176,8 @@ function merge(a,b){
   for(const k in b.log)out.log[k]=[...new Set([...(out.log[k]||[]),...b.log[k]])];
   for(const f of['steps','best'])for(const k in b[f])out[f][k]=Math.max(out[f][k]||0,b[f][k]);
   out.read=Math.max(a.read||0,b.read||0);
+  const routine=(b.routine?b.routine.at:-1)>(a.routine?a.routine.at:-1)?b.routine:a.routine;
+  if(routine)out.routine=routine;
   out.sick=[...new Set([...(a.sick||[]),...(b.sick||[])])];
   out.counts={};
   for(const d of[a,b])for(const k in d.counts||{}){
