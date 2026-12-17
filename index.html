@@ -150,6 +150,15 @@ body.paged header,body.paged nav{display:none}
 .ampm button{height:44px;border-radius:12px;background:var(--bg);font-size:15px;font-weight:700}
 .ampm button[aria-pressed=true]{background:var(--red);color:#fff}
 .clockend{display:flex;justify-content:space-between}
+.pick{background:var(--bg);border-radius:14px;padding:8px;margin-top:8px}
+.pick .top{display:flex;align-items:center;gap:10px}
+.pick .top span{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.pick .ck{width:44px;height:44px;flex:none;border-radius:10px;border:2px solid var(--ring);background:var(--card);color:#fff;font-size:20px;font-weight:700}
+.pick .ck[aria-pressed=true]{background:var(--blue);border-color:var(--blue)}
+.pick .tm{min-height:44px;padding:0 12px;border-radius:10px;background:var(--card);font-size:13px;font-weight:700;white-space:nowrap}
+.pick .wheel,.pick .ampm button,.pick .chips button{background:var(--card)}
+.pick .chips button[aria-pressed=true],.pick .ampm button[aria-pressed=true]{background:var(--red);color:#fff}
+.pick .line{border:0;padding:12px 4px 4px}
 .clockend .link{margin:4px 0 0}
 .countdown{margin-top:8px;background:var(--soft);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:700;text-align:center}
 .drawer h3{font-size:18px;margin-bottom:12px}
@@ -291,6 +300,12 @@ button.pill{display:flex;align-items:center;gap:6px}
   <button type="button" class="line" id="routineNag" role="switch" aria-checked="false" hidden><span>Nag me for all<small>Only habits with a time</small></span><i class="switch"></i></button>
   <button class="main" type="button" id="routineSave">Save routine</button>
   <button class="link" type="button" id="routineNo">Cancel</button>
+</div></div>
+<div class="sheet" id="pick" hidden><div class="box">
+  <b id="pickTitle"></b><p class="q">Nothing is added until you press the button below.</p>
+  <div id="pickList"></div>
+  <button class="main" type="button" id="pickGo"></button>
+  <button class="link" type="button" id="pickNo">Cancel</button>
 </div></div>
 <div class="sheet" id="sheet" hidden>
   <form id="form">
@@ -858,7 +873,7 @@ addEventListener('popstate',e=>{
   const next=(e.state&&e.state.page)||null;
   dropPanel($('panel'));dropPanel($('packs'));
   if(sub&&(!next||(sub==='chapter'&&next==='read')))dropPage();
-  $('sheet').hidden=true;$('sickAsk').hidden=true;$('share').hidden=true;$('panel').hidden=true;$('packs').hidden=true;$('routine').hidden=true;closeGame();
+  $('sheet').hidden=true;$('sickAsk').hidden=true;$('share').hidden=true;$('panel').hidden=true;$('packs').hidden=true;$('routine').hidden=true;$('pick').hidden=true;closeGame();
   sub=next;render();
 });
 
@@ -910,23 +925,13 @@ function routineMissing(){
   const have=new Set(active().map(h=>h.name.toLowerCase()));
   return routineItems().filter(i=>{const n=i.name.toLowerCase();if(have.has(n))return false;have.add(n);return true});
 }
-async function addRoutine(){
-  const nag=db.routine.nag;
-  if(nag&&NATIVE)await nagCall('permit').catch(()=>{});
-  for(const i of routineMissing()){
-    const h={id:newId(),name:i.name,from:today()};
-    if(i.time){h.time=i.time;if(nag)h.nag=true}
-    db.habits.push(h);
-  }
-  save();closeAdd();render();
-}
 function routineCard(){
   const made=routineItems().length>0,left=routineMissing();
   const row=el('div','pack mine'),txt=el('span','txt'),b=el('button',null,!made?'Make':left.length?'Add all':'Added');
   txt.append(el('b',null,'My routine'),el('small',null,made?routineSummary():'Your whole day in one tap'));
   row.append(txt);
   if(made){const e=el('button','edit','Edit');e.setAttribute('aria-label','Edit my routine');e.onclick=openRoutine;row.append(e)}
-  b.disabled=made&&!left.length;b.id='routineGo';b.onclick=made?addRoutine:openRoutine;row.append(b);
+  b.disabled=made&&!left.length;b.id='routineGo';b.onclick=made?()=>openPick('My routine',routineMissing().map(i=>({name:i.name,time:i.time,nag:!!(db.routine.nag&&i.time)}))):openRoutine;row.append(b);
   return row;
 }
 let draft=[];
@@ -961,6 +966,78 @@ $('routineSave').onclick=()=>{
   save();$('routine').hidden=true;render();showPacks();
 };
 $('routineNo').onclick=()=>{$('routine').hidden=true;showPacks()};
+/* ---- check the habits and set times before they are added ---- */
+let picks=[],pickAt=-1;
+function openPick(title,items){
+  picks=items.map(i=>({name:i.name,time:i.time||'',nag:!!i.nag,on:true,days:[0,1,2,3,4,5,6]}));pickAt=-1;
+  $('pickTitle').textContent=title;$('packs').hidden=true;$('pick').hidden=false;drawPicks();$('pick').firstElementChild.scrollTop=0;
+}
+function pickCount(){
+  const n=picks.filter(p=>p.on).length;
+  $('pickGo').textContent=n?'Add '+n+' habit'+(n===1?'':'s'):'Tick at least one';
+}
+function pickButton(cls,text,fn){const b=el('button',cls,text);b.type='button';b.onclick=()=>fn(b);return b}
+function drawPicks(){
+  const list=$('pickList');list.textContent='';let wheels=null;
+  picks.forEach((it,i)=>{
+    const box=el('div','pick'),top=el('div','top');
+    const ck=pickButton('ck',it.on?'✓':'',b=>{it.on=!it.on;b.textContent=it.on?'✓':'';b.setAttribute('aria-pressed',it.on);pickCount()});
+    ck.setAttribute('aria-pressed',it.on);ck.setAttribute('aria-label','Include '+it.name);
+    const tm=pickButton('tm',it.time?hm(it.time):'Set time',()=>{
+      if(!it.time){it.time=pad((new Date().getHours()+1)%24)+':00';pickAt=i}else pickAt=pickAt===i?-1:i;
+      drawPicks();
+    });
+    tm.setAttribute('aria-label','Time for '+it.name);
+    top.append(ck,el('span',null,it.name),tm);box.append(top);
+    if(pickAt===i&&it.time){
+      const row=el('div','wheels'),hr=el('div','wheel'),mi=el('div','wheel'),ap=el('div','ampm');
+      for(const[w,label]of[[hr,'Hour'],[mi,'Minute']]){w.tabIndex=0;w.setAttribute('role','spinbutton');w.setAttribute('aria-label',label)}
+      const parts=()=>it.time.split(':').map(Number);
+      const put=(h,m)=>{it.time=pad(h)+':'+pad(m);tm.textContent=hm(it.time);am.setAttribute('aria-pressed',h<12);pm.setAttribute('aria-pressed',h>=12)};
+      const am=pickButton(null,'AM',()=>{const[h,m]=parts();put(h%12,m)}),pm=pickButton(null,'PM',()=>{const[h,m]=parts();put(h%12+12,m)});
+      ap.append(am,pm);row.append(hr,el('b',null,':'),mi,ap);box.append(row);
+      const days=el('div','chips');
+      DAYS.forEach((d,k)=>{
+        const b=pickButton(null,d[0],x=>{it.days=it.days.includes(k)?it.days.filter(y=>y!==k):[...it.days,k].sort();x.setAttribute('aria-pressed',it.days.includes(k))});
+        b.setAttribute('aria-label',d);b.setAttribute('aria-pressed',it.days.includes(k));days.append(b);
+      });
+      box.append(days);
+      if(NATIVE){
+        const nag=pickButton('line','',async b=>{
+          it.nag=!it.nag;b.setAttribute('aria-checked',it.nag);
+          if(it.nag&&!(await nagCall('permit').catch(()=>({granted:true}))).granted){it.nag=false;b.setAttribute('aria-checked',false);alert('Allow notifications first, or I can\'t nag you.')}
+        });
+        nag.setAttribute('role','switch');nag.setAttribute('aria-checked',it.nag);nag.append(el('span',null,'Nag me'),el('i','switch'));box.append(nag);
+      }
+      const end=el('div','clockend');
+      end.append(pickButton('link','No time',()=>{it.time='';it.nag=false;pickAt=-1;drawPicks()}),pickButton('link','Done',()=>{pickAt=-1;drawPicks()}));
+      box.append(end);
+      wheels=()=>{
+        const[h,m]=parts();
+        const setH=wheel(hr,Array.from({length:12},(_,n)=>String(n+1)),n=>{const[h,m]=parts();put((n+1)%12+(h<12?0:12),m)});
+        const setM=wheel(mi,Array.from({length:60},(_,n)=>pad(n)),n=>put(parts()[0],n));
+        put(h,m);setH((h%12||12)-1);setM(m);
+      };
+    }
+    list.append(box);
+  });
+  if(wheels)wheels();
+  pickCount();
+}
+$('pickNo').onclick=()=>{$('pick').hidden=true;showPacks()};
+$('pickGo').onclick=()=>{
+  const chosen=picks.filter(p=>p.on);
+  if(!chosen.length)return;
+  if(chosen.some(p=>!p.days.length))return alert('Pick at least one day lah.');
+  if(NATIVE&&chosen.some(p=>p.nag))nagCall('permit').catch(()=>{});
+  for(const p of chosen){
+    const h={id:newId(),name:p.name,from:today()};
+    if(p.days.length<7)h.days=p.days;
+    if(p.time){h.time=p.time;if(p.nag)h.nag=true}
+    db.habits.push(h);
+  }
+  save();$('pick').hidden=true;closeAdd();render();
+};
 function openAdd(){
   showPacks();history.pushState({add:1},'');
 }
@@ -971,7 +1048,7 @@ function showPacks(){
     art.style.background=p.bg;art.style.color=p.fg;art.innerHTML=svg(24,p.icon);
     txt.append(el('b',null,p.name),el('small',null,p.habits.join(', ')));
     b.disabled=!left.length;b.setAttribute('aria-label',(left.length?'Add ':'Added ')+p.name);
-    b.onclick=()=>{for(const n of missing(p))db.habits.push({id:newId(),name:n,from:today()});save();closeAdd();render()};
+    b.onclick=()=>openPick(p.name,missing(p).map(n=>({name:n})));
     row.append(art,txt,b);box.append(row);
   }
   $('packs').hidden=false;
@@ -1019,22 +1096,22 @@ function showTime(){
 }
 function putTime(h,m){$('time').value=pad(h)+':'+pad(m);showTime()}
 /* A wheel that goes round: the list is repeated and jumps back to the middle copy when it stops. */
-function wheel(id,values,pick){
-  const box=$(id),n=values.length;let sel=-1,idle;
+function wheel(box,values,pick){
+  const n=values.length;let sel=-1,idle;
   for(let r=0;r<5*n;r++){const d=el('div',null,values[r%n]);d.onclick=()=>box.scrollTo({top:r*44,behavior:'smooth'});box.append(d)}
   const mark=i=>{if(sel>=0)box.children[sel].classList.remove('s');sel=i;box.children[i].classList.add('s');box.setAttribute('aria-valuetext',values[i%n])};
   box.onscroll=()=>{
-    if($('clockbox').hidden)return;
+    if(!box.getClientRects().length)return;
     const i=Math.max(0,Math.min(5*n-1,Math.round(box.scrollTop/44)));
     if(i!==sel){mark(i);pick(i%n)}
     clearTimeout(idle);
-    idle=setTimeout(()=>{const home=2*n+i%n;if(!$('clockbox').hidden&&i!==home&&Math.round(box.scrollTop/44)===i){box.scrollTop=home*44;mark(home)}},160);
+    idle=setTimeout(()=>{const home=2*n+i%n;if(box.getClientRects().length&&i!==home&&Math.round(box.scrollTop/44)===i){box.scrollTop=home*44;mark(home)}},160);
   };
   box.onkeydown=e=>{const d=e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0;if(!d)return;e.preventDefault();box.scrollTop=(sel+d)*44;box.onscroll()};
   return i=>{box.scrollTop=(2*n+i)*44;mark(2*n+i)};
 }
-const setHour=wheel('hr',Array.from({length:12},(_,i)=>String(i+1)),i=>{const[h,m]=timeParts();putTime((i+1)%12+(h<12?0:12),m)});
-const setMinute=wheel('mi',Array.from({length:60},(_,i)=>String(i).padStart(2,'0')),i=>putTime(timeParts()[0],i));
+const setHour=wheel($('hr'),Array.from({length:12},(_,i)=>String(i+1)),i=>{const[h,m]=timeParts();putTime((i+1)%12+(h<12?0:12),m)});
+const setMinute=wheel($('mi'),Array.from({length:60},(_,i)=>String(i).padStart(2,'0')),i=>putTime(timeParts()[0],i));
 function closeClock(){$('clockbox').hidden=true;showTime()}
 $('timeBtn').onclick=()=>{
   if(!$('clockbox').hidden)return closeClock();
