@@ -35,7 +35,7 @@ h1 span{color:var(--red)}
 .name{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
 .done .label{color:var(--dim);text-decoration:line-through}
 .sub{display:block;font-size:12px;color:var(--dim);font-weight:400}
-.del{color:var(--warn);font-size:13px;font-weight:700;padding:6px 10px;border:1px solid var(--soft);border-radius:10px}
+.edit{color:var(--dim);font-size:13px;font-weight:700;padding:6px 12px;border:1px solid var(--ring);border-radius:10px}
 .main{display:block;width:100%;background:var(--txt);color:var(--bg);border-radius:14px;padding:14px;font-weight:800;margin-top:12px}
 .link{display:block;margin:10px auto 0;color:var(--dim);font-size:14px;padding:8px 14px}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
@@ -176,6 +176,20 @@ h2.head{font-size:19px;margin-top:18px}
 .legal button{font-size:13px;color:var(--dim);padding:8px;text-decoration:underline}
 .words.small h3{font-size:16px;margin-top:20px}
 .words.small p{font-size:15px;line-height:1.65;margin-top:8px}
+.week{background:var(--card);border-radius:18px;padding:16px;margin-bottom:10px}
+.week .top{display:flex;justify-content:space-between;align-items:baseline;font-weight:700}
+.week .top b{font-size:28px}
+.week .days{display:flex;align-items:flex-end;gap:6px;height:76px;margin-top:10px}
+.week .days i{flex:1;border-radius:6px;background:var(--red)}
+.week .days i.part{background:#f2a5a2}
+.week .days i.none{background:var(--line)}
+.week .names{display:flex;gap:6px;margin-top:4px;text-align:center;font-size:11px;color:var(--dim)}
+.week .names span{flex:1}
+.week .names .now{color:var(--txt);font-weight:800}
+.week .line{margin-top:12px;font-weight:700;color:var(--warn)}
+.week small{font-size:13px;color:var(--dim)}
+#drop[hidden]{display:none}
+.link.out{color:var(--warn)}
 </style>
 </head>
 <body>
@@ -235,6 +249,7 @@ h2.head{font-size:19px;margin-top:18px}
       <button type="button" class="line" id="nag" role="switch" aria-checked="false" hidden><span>Nag me<small>Every 10 min, 5 times. Rings from the 3rd.</small></span><i class="switch"></i></button>
     </div>
     <button class="main" type="submit" id="sheetOk"></button>
+    <button class="link out" type="button" id="drop" hidden>Remove habit</button>
     <button class="link" type="button" id="cancel">Cancel</button>
   </form>
 </div>
@@ -302,7 +317,9 @@ async function nagPull(){
 }
 /* habits that counted on day k (removed ones stay in history) */
 const weekday=k=>(fromKey(k).getDay()+6)%7;
-const due=k=>db.habits.filter(h=>h.from<=k&&(!h.to||k<h.to)&&(!h.days||h.days.includes(weekday(k))));
+/* h.past keeps older schedules: [{to, days}] applies to dates before `to` */
+const daysOn=(h,k)=>{const p=(h.past||[]).find(p=>k<p.to);return p?p.days:h.days};
+const due=k=>db.habits.filter(h=>h.from<=k&&(!h.to||k<h.to)&&(d=>!d||d.includes(weekday(k)))(daysOn(h,k)));
 const active=()=>db.habits.filter(h=>!h.to);
 /* games open when today is finished, or when nothing is scheduled today */
 const unlocked=()=>full(today())||(!due(today()).length&&active().length>0);
@@ -358,11 +375,11 @@ function renderToday(v){
     const box=el('div','list');
     for(const h of list){
       const on=did(t,h.id),n=habitStreak(h);
-      const row=el(editing?'div':'button','habit'+(on?' done':''));
+      const row=el('button','habit'+(on?' done':''));
       const name=el('span','name');name.append(el('span','label',h.name));
       name.append(el('span','sub',[when(h),n?n+' day streak':'No streak. Start one.'].filter(Boolean).join(' · ')));
       row.append(el('span','chk',on?'✓':''),name);
-      if(editing){const d=el('button','del','Delete');d.onclick=()=>remove(h);row.append(d)}
+      if(editing){row.append(el('span','edit','Edit'));row.onclick=()=>openEdit(h)}
       else{row.setAttribute('aria-pressed',on);row.onclick=()=>toggle(h.id)}
       box.append(row);
     }
@@ -431,6 +448,40 @@ function stats(){
   return{best,quit,rate:pct(done,total),habits:[...per.values()].map(p=>({name:p.name,rate:pct(p.done,p.total)}))};
 }
 
+/* Monday to Sunday of this week; today only counts what is already ticked */
+function weekReport(){
+  const t=today(),monday=shift(t,-weekday(t)),bars=[];
+  const per=new Map(active().map(h=>[h.id,{name:h.name,done:0,total:0,skipped:0}]));
+  let done=0,total=0;
+  for(let i=0;i<7;i++){
+    const k=shift(monday,i),list=k>t?[]:due(k);
+    bars.push(list.length?count(k)/list.length:null);
+    for(const h of list){
+      const on=did(k,h.id);if(k===t&&!on)continue;
+      total++;if(on)done++;
+      const p=per.get(h.id);if(p){p.total++;if(on)p.done++;else p.skipped++}
+    }
+  }
+  const rows=[...per.values()];
+  const worst=[...rows].filter(r=>r.skipped).sort((a,b)=>b.skipped-a.skipped)[0];
+  const best=[...rows].filter(r=>r.done).sort((a,b)=>b.done/b.total-a.done/a.total||b.done-a.done)[0];
+  return{
+    pct:total?Math.round(done/total*100):null,bars,today:weekday(t),
+    line:worst?worst.name+' skipped '+(worst.skipped===1?'once':worst.skipped+' times')+'. Explain lah.':total?'Nothing skipped yet. Keep it that way.':'New week. Don\'t waste it.',
+    best:best&&best!==worst&&rows.length>1?'Best: '+best.name+', '+best.done+' of '+best.total:''
+  };
+}
+function weekCard(){
+  const w=weekReport(),card=el('div','week'),top=el('div','top'),bars=el('div','days'),names=el('div','names');
+  top.append(el('span',null,'This week'),el('b',null,w.pct==null?'–':w.pct+'%'));
+  w.bars.forEach((r,i)=>{
+    const bar=el('i',r===1?'full':r==null?'none':'part');bar.style.height=(r?Math.max(r*100,10):8)+'%';bars.append(bar);
+    names.append(el('span',i===w.today?'now':null,DAYS[i][0]));
+  });
+  card.append(top,bars,names,el('p','line',w.line));
+  if(w.best)card.append(el('small',null,w.best));
+  return card;
+}
 function renderStats(v){
   if(!db.habits.length){
     v.append(el('div','scold','Nothing to count. You haven\'t even started.'));
@@ -438,6 +489,7 @@ function renderStats(v){
   }
   const s=stats(),days=n=>n===1?'1 day':n+' days';
   v.append(el('div','scold',s.quit?'You quit '+days(s.quit)+' this month. Explain yourself.':s.rate===100?'Not a single miss this month. Don\'t spoil it.':'No full day skipped this month. Now stop leaving things half done.'));
+  v.append(weekCard());
   const tiles=el('div','tiles');
   for(const[label,val]of[['Current streak',dayStreak()],['Best streak',s.best],['Done this month',s.rate==null?'–':s.rate+'%'],['Days you quit',s.quit]]){
     const c=el('div','tile');c.append(el('small',null,label),el('b',null,val));tiles.append(c);
@@ -702,7 +754,7 @@ function toggle(id){
 }
 function remove(h){
   if(!confirm('Delete "'+h.name+'"? Giving up ah? Past days stay in the calendar.'))return;
-  h.to=today();
+  h.to=today();h.edited=Date.now();
   if(!active().length)editing=false;
   save();render();
 }
@@ -736,10 +788,33 @@ DAYS.forEach(d=>{
   b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');
   $('days').append(b);
 });
+let target=null;
+function openEdit(h){
+  openSheet('edit');target=h;
+  $('input').value=h.name;$('time').value=h.time||'';
+  [...$('days').children].forEach((b,i)=>b.setAttribute('aria-pressed',!h.days||h.days.includes(i)));
+  $('nag').setAttribute('aria-checked',!!h.nag);
+  history.pushState({add:1},'');
+}
+$('drop').onclick=()=>{remove(target);if(target.to)closeAdd()};
+function saveEdit(h,name,days){
+  const t=today(),next=days.length<7?days:undefined,time=$('time').value;
+  const nag=NATIVE?$('nag').getAttribute('aria-checked')==='true':!!h.nag&&!!time;
+  if(nag&&!time)return alert('Set a time first lah.');
+  if(String(next)!==String(h.days)){
+    if(h.from<t&&!(h.past||[]).some(p=>p.to===t))(h.past=h.past||[]).push({to:t,days:h.days||null});
+    if(next)h.days=next;else delete h.days;
+  }
+  h.name=name;h.edited=Date.now();
+  if(time)h.time=time;else delete h.time;
+  if(nag)h.nag=true;else delete h.nag;
+  save();closeAdd();render();
+}
 function openSheet(mode){
   sheetMode=mode;const steps=mode==='steps',i=$('input');
-  $('sheetTitle').textContent=steps?'Steps today. No cheating.':'New habit. Don\'t just add, do it.';
-  $('sheetOk').textContent=steps?'Save':'Add it';
+  $('sheetTitle').textContent=steps?'Steps today. No cheating.':mode==='edit'?'Edit habit':'New habit. Don\'t just add, do it.';
+  $('sheetOk').textContent=mode==='habit'?'Add it':'Save';
+  $('drop').hidden=mode!=='edit';
   i.inputMode=steps?'numeric':'text';i.maxLength=steps?6:40;i.placeholder=steps?'e.g. 3200':'e.g. Read 10 pages';
   i.value=steps&&stepsToday()?stepsToday():'';
   $('schedule').hidden=steps;
@@ -768,6 +843,7 @@ $('form').onsubmit=e=>{
   }
   const days=[...$('days').children].flatMap((b,i)=>b.getAttribute('aria-pressed')==='true'?[i]:[]);
   if(!days.length)return alert('Pick at least one day lah.');
+  if(sheetMode==='edit')return saveEdit(target,name,days);
   const h={id:newId(),name,from:today()};
   if(days.length<7)h.days=days;
   if($('time').value)h.time=$('time').value;
@@ -818,7 +894,10 @@ async function loadFirebase(){
 /* first sign in on this phone: keep both the guest habits and the backed up ones */
 function merge(a,b){
   const out={habits:[...a.habits],log:{...a.log},steps:{...a.steps},best:{...a.best}};
-  for(const h of b.habits)if(!out.habits.some(x=>x.id===h.id))out.habits.push(h);
+  for(const h of b.habits){
+    const i=out.habits.findIndex(x=>x.id===h.id);
+    if(i<0)out.habits.push(h);else if((h.edited||0)>(out.habits[i].edited||0))out.habits[i]=h;
+  }
   for(const k in b.log)out.log[k]=[...new Set([...(out.log[k]||[]),...b.log[k]])];
   for(const f of['steps','best'])for(const k in b[f])out[f][k]=Math.max(out[f][k]||0,b[f][k]);
   out.read=Math.max(a.read||0,b.read||0);
