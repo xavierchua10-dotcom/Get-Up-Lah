@@ -190,6 +190,19 @@ h2.head{font-size:19px;margin-top:18px}
 .week small{font-size:13px;color:var(--dim)}
 #drop[hidden]{display:none}
 .link.out{color:var(--warn)}
+button.pill{display:flex;align-items:center;gap:6px}
+.meter{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:7px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--red);transition:width .25s}
+.step{flex:none;width:40px;height:40px;border-radius:50%;background:var(--red);color:#fff;font-size:22px;font-weight:700;line-height:1}
+.step.minus{background:var(--bg);color:var(--txt);border:1px solid var(--ring)}
+.times{display:flex;align-items:center;gap:16px;margin-top:6px}
+.times button{width:42px;height:42px;border-radius:10px;background:var(--bg);font-size:20px;font-weight:700}
+.times b{min-width:28px;text-align:center;font-size:18px}
+.sheet .box{background:var(--card);border-radius:18px;padding:18px;width:100%;max-width:420px;max-height:calc(100vh - 90px);overflow:auto}
+#share{padding-top:calc(24px + env(safe-area-inset-top))}
+#shareImg{display:block;max-width:100%;max-height:56vh;margin:0 auto;border-radius:14px}
+.main.ghost{background:none;color:var(--txt);border:1px solid var(--ring)}
+#sickYes[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -207,7 +220,7 @@ h2.head{font-size:19px;margin-top:18px}
 </div>
 <header>
   <div><h1 aria-label="Get Up Lah">GU<span>L</span></h1><div class="date" id="date"></div></div>
-  <div class="side"><div class="pill" id="streak"></div><button id="me" aria-label="Profile and settings"></button></div>
+  <div class="side"><button type="button" class="pill" id="streak"></button><button id="me" aria-label="Profile and settings"></button></div>
 </header>
 <div class="stage"><main id="view"></main></div>
 <nav>
@@ -237,6 +250,16 @@ h2.head{font-size:19px;margin-top:18px}
     <button class="main own" id="own">+ Make my own</button>
   </div>
 </div>
+<div class="sheet" id="sickAsk" hidden><div class="box">
+  <b id="sickTitle"></b><p class="q" id="sickText"></p>
+  <button class="main ghost" type="button" id="sickYes">I'm really sick</button>
+  <button class="main" type="button" id="sickNo">Fine, I'll do it</button>
+</div></div>
+<div class="sheet" id="share" hidden><div class="box">
+  <img id="shareImg" alt="Your streak picture">
+  <button class="main" type="button" id="shareGo">Share to story</button>
+  <button class="link" type="button" id="shareNo">Cancel</button>
+</div></div>
 <div class="sheet" id="sheet" hidden>
   <form id="form">
     <b id="sheetTitle"></b>
@@ -244,6 +267,8 @@ h2.head{font-size:19px;margin-top:18px}
     <div id="schedule">
       <p class="q">Which days?</p>
       <div class="chips" id="days"></div>
+      <p class="q">Times a day</p>
+      <div class="times"><button type="button" id="timesDown" aria-label="Fewer times">−</button><b id="timesVal">1</b><button type="button" id="timesUp" aria-label="More times">+</button></div>
       <p class="q">What time? (optional)</p>
       <input type="time" id="time" aria-label="Time">
       <button type="button" class="line" id="nag" role="switch" aria-checked="false" hidden><span>Nag me<small>Every 10 min, 5 times. Rings from the 3rd.</small></span><i class="switch"></i></button>
@@ -303,7 +328,7 @@ const nagCall=(method,args)=>window.Capacitor.nativePromise('Nag',method,args||{
 function nagSync(){
   if(!NATIVE)return;
   const recent=[shift(today(),-1),today()];
-  const habits=active().filter(h=>h.nag&&h.time).map(h=>({id:h.id,name:h.name,time:h.time,from:h.from,days:h.days||[0,1,2,3,4,5,6],done:recent.filter(k=>did(k,h.id))}));
+  const habits=active().filter(h=>h.nag&&h.time).map(h=>({id:h.id,name:h.name,time:h.time,from:h.from,days:h.days||[0,1,2,3,4,5,6],done:recent.filter(k=>did(k,h.id)||isSick(k))}));
   nagCall('sync',{habits}).catch(()=>{});
 }
 /* take in the "I did it" taps from notifications and the alarm screen */
@@ -319,10 +344,19 @@ async function nagPull(){
 const weekday=k=>(fromKey(k).getDay()+6)%7;
 /* h.past keeps older schedules: [{to, days}] applies to dates before `to` */
 const daysOn=(h,k)=>{const p=(h.past||[]).find(p=>k<p.to);return p?p.days:h.days};
-const due=k=>db.habits.filter(h=>h.from<=k&&(!h.to||k<h.to)&&(d=>!d||d.includes(weekday(k)))(daysOn(h,k)));
+const isSick=k=>(db.sick||[]).includes(k);
+const timesOf=h=>h.times||1;
+const countOf=(k,h)=>((db.counts||{})[k]||{})[h.id]??(did(k,h.id)?timesOf(h):0);
+/* a counted habit is only ticked in the log once the last one is in */
+function setCount(k,h,n){
+  n=Math.max(0,Math.min(n,timesOf(h)));
+  db.counts=db.counts||{};(db.counts[k]=db.counts[k]||{})[h.id]=n;
+  const a=(db.log[k]||[]).filter(x=>x!==h.id);db.log[k]=n>=timesOf(h)?[...a,h.id]:a;
+}
+const due=k=>isSick(k)?[]:db.habits.filter(h=>h.from<=k&&(!h.to||k<h.to)&&(d=>!d||d.includes(weekday(k)))(daysOn(h,k)));
 const active=()=>db.habits.filter(h=>!h.to);
 /* games open when today is finished, or when nothing is scheduled today */
-const unlocked=()=>full(today())||(!due(today()).length&&active().length>0);
+const unlocked=()=>!isSick(today())&&(full(today())||(!due(today()).length&&active().length>0));
 const did=(k,id)=>(db.log[k]||[]).includes(id);
 const count=k=>due(k).filter(h=>did(k,h.id)).length;
 const full=k=>due(k).length>0&&count(k)===due(k).length;
@@ -353,6 +387,7 @@ function scold(){
   const t=today(),all=due(t).length,done=count(t),left=all-done,hr=new Date().getHours();
   const y=shift(t,-1),missed=due(y).length>0&&!full(y);
   const pick=a=>a[new Date().getDate()%a.length];
+  if(isSick(t))return'Sick day. Rest up lah. Your streak is paused.';
   if(!all)return active().length?'Nothing scheduled today. Lucky you. Don\'t get used to it.':'No habits yet? Add one lah. Talking about it doesn\'t count.';
   if(!left)return pick(['All done. Fine, not bad. Same time tomorrow.','Finished? Good. Don\'t get cocky.','See, you can do it. So where got excuse?']);
   if(done)return pick([left+' left. Don\'t you dare stop now.','Half job is no job. '+left+' more.','You started already. Finish it lah. '+left+' left.']);
@@ -362,6 +397,41 @@ function scold(){
   return pick(['Zero done. You waiting for miracle ah?','Still nothing? Get up lah!']);
 }
 
+const unit=h=>/water|air minum/i.test(h.name)?' glasses':'';
+const sickLeft=()=>Math.max(0,2-(db.sick||[]).filter(k=>k.slice(0,7)===today().slice(0,7)).length);
+function openSick(){
+  const left=sickLeft();
+  $('sickTitle').textContent=left?'Really sick, or just lazy?':'No sick days left this month.';
+  $('sickText').textContent=left?'Streak pauses for today. '+left+' left this month.':'Get up lah.';
+  $('sickYes').hidden=!left;$('sickAsk').hidden=false;history.pushState({add:1},'');
+}
+function closeAsk(){
+  $('sickAsk').hidden=true;$('share').hidden=true;
+  if(history.state&&history.state.add)history.back();
+}
+$('sickNo').onclick=closeAsk;
+$('sickYes').onclick=()=>{if(sickLeft()&&!isSick(today())){db.sick=[...(db.sick||[]),today()];save()}closeAsk();render()};
+/* the streak picture, story sized */
+let shareFile=null;
+function openShare(){
+  const n=dayStreak(),c=document.createElement('canvas'),x=c.getContext('2d');c.width=1080;c.height=1920;
+  x.fillStyle='#e5322d';x.fillRect(0,0,1080,1920);x.fillStyle='#fff';x.textAlign='center';
+  const text=(t,size,y)=>{x.font='800 '+size+'px system-ui,sans-serif';x.fillText(t,540,y,960)};
+  text('GUL',72,520);text(String(n),440,1010);text('day streak',84,1150);
+  text(n?"Still think I'm lazy?":'Day zero. Watch me.',88,1430);
+  const url=c.toDataURL('image/png');$('shareImg').src=url;shareFile=null;
+  c.toBlob(b=>{
+    shareFile=new File([b],'streak.png',{type:'image/png'});
+    $('shareGo').textContent=navigator.canShare&&navigator.canShare({files:[shareFile]})?'Share to story':'Save picture';
+  });
+  $('share').hidden=false;history.pushState({add:1},'');
+}
+$('streak').onclick=openShare;
+$('shareNo').onclick=closeAsk;
+$('shareGo').onclick=async()=>{
+  if(shareFile&&navigator.canShare&&navigator.canShare({files:[shareFile]})){try{await navigator.share({files:[shareFile]})}catch(e){}return}
+  const a=document.createElement('a');a.href=$('shareImg').src;a.download='streak.png';a.click();
+};
 function renderToday(v){
   const t=today(),todays=due(t),list=(editing?active():todays).slice().sort(byTime),done=count(t);
   v.append(el('div','scold',scold()));
@@ -374,12 +444,18 @@ function renderToday(v){
   if(list.length){
     const box=el('div','list');
     for(const h of list){
-      const on=did(t,h.id),n=habitStreak(h);
-      const row=el('button','habit'+(on?' done':''));
+      const on=did(t,h.id),n=habitStreak(h),counted=timesOf(h)>1&&!editing,c=counted?countOf(t,h):0;
+      const row=el(counted?'div':'button','habit'+(on?' done':''));
       const name=el('span','name');name.append(el('span','label',h.name));
-      name.append(el('span','sub',[when(h),n?n+' day streak':'No streak. Start one.'].filter(Boolean).join(' · ')));
+      const streak=n?n+' day streak':counted?'':'No streak. Start one.';
+      name.append(el('span','sub',[counted?c+' of '+h.times+unit(h):'',when(h),streak].filter(Boolean).join(' · ')));
       row.append(el('span','chk',on?'✓':''),name);
-      if(editing){row.append(el('span','edit','Edit'));row.onclick=()=>openEdit(h)}
+      if(counted){
+        const meter=el('span','meter'),fill=el('i');fill.style.width=(c/h.times*100)+'%';meter.append(fill);name.append(meter);
+        const step=d=>e=>{e.stopPropagation();setCount(t,h,c+d);save();if(navigator.vibrate)navigator.vibrate(20);render()};
+        if(c){const m=el('button','step minus','−');m.setAttribute('aria-label','One less '+h.name);m.onclick=step(-1);row.append(m)}
+        if(c<h.times){const m=el('button','step','+');m.setAttribute('aria-label','One more '+h.name);m.onclick=step(1);row.append(m);row.onclick=step(1)}
+      }else if(editing){row.append(el('span','edit','Edit'));row.onclick=()=>openEdit(h)}
       else{row.setAttribute('aria-pressed',on);row.onclick=()=>toggle(h.id)}
       box.append(row);
     }
@@ -387,6 +463,8 @@ function renderToday(v){
   }
   const add=el('button','main','+ Add habit');add.onclick=openAdd;v.append(add);
   if(active().length){const e=el('button','link',editing?'Done editing':'Edit list');e.onclick=()=>{editing=!editing;render()};v.append(e)}
+  if(isSick(t)){const e=el('button','link',"I'm better");e.onclick=()=>{db.sick=db.sick.filter(k=>k!==t);save();render()};v.append(e)}
+  else if(todays.length&&!full(t)){const e=el('button','link','Sick today?');e.onclick=openSick;v.append(e)}
 }
 
 function renderCal(v){
@@ -417,7 +495,7 @@ function renderCal(v){
     const s=el('span'),i=el('i');i.style.cssText=css;s.append(i,label);legend.append(s);
   }
   const list=due(picked),box=el('div','list');
-  if(!list.length)box.append(el('div','empty','Nothing tracked on this day.'));
+  if(!list.length)box.append(el('div','empty',isSick(picked)?'Sick day.':'Nothing tracked on this day.'));
   for(const h of list){
     const on=did(picked,h.id),r=el('div','row');
     const s=el('b',null,on?'✓ Done':picked===t?'Not yet':'✗ Skipped');s.style.color=on?'var(--txt)':'var(--warn)';
@@ -523,8 +601,8 @@ $('theme').onclick=()=>{
 
 function renderGames(v){
   const t=today(),all=due(t).length,open=unlocked(),left=all-count(t);
-  v.append(el('div','scold',open?(all?'You earned it. Play, then go rest.':'Nothing scheduled today. Play lah.'):!all?'No habits, no games. Add one first.':'Locked. '+left+' habit'+(left===1?'':'s')+' left, then you can play.'));
-  if(!open){const b=el('button','main',all?'Go finish them':'Go add a habit');b.style.margin='0 0 14px';b.onclick=()=>{tab='today';history.back()};v.append(b)}
+  v.append(el('div','scold',open?(all?'You earned it. Play, then go rest.':'Nothing scheduled today. Play lah.'):isSick(t)?'Sick day. Games can wait. Go rest.':!all?'No habits, no games. Add one first.':'Locked. '+left+' habit'+(left===1?'':'s')+' left, then you can play.'));
+  if(!open&&!isSick(t)){const b=el('button','main',all?'Go finish them':'Go add a habit');b.style.margin='0 0 14px';b.onclick=()=>{tab='today';history.back()};v.append(b)}
   const grid=el('div','games');
   for(const g of GAMES){
     const c=el('button','game'),art=el('div','art'),best=(db.best||{})[g.id];
@@ -621,10 +699,10 @@ function renderBad(v){
     const t=today(),left=due(t).filter(h=>!did(t,h.id)).sort(byTime);
     if(badStep===0){const b=el('button','main blue','Then one small habit');b.onclick=()=>{badStep=1;paint()};box.append(b)}
     else if(badStep===2)box.append(el('p','calm','One done. That\'s enough for today.'));
-    else if(!left.length)box.append(el('p','calm',due(t).length?'Nothing left today. Rest, it\'s okay.':'No habits yet. Drink a glass of water. That counts.'));
+    else if(!left.length)box.append(el('p','calm',due(t).length||isSick(t)?'Nothing left today. Rest, it\'s okay.':'No habits yet. Drink a glass of water. That counts.'));
     else{
       box.append(el('p','calm','Pick just one. The smallest one.'));
-      for(const h of left)row(box,h.name,'Tap when done','<path d="m5 12 5 5 9-10"/>',()=>{(db.log[t]=db.log[t]||[]).push(h.id);save();badStep=2;paint()});
+      for(const h of left)row(box,h.name,timesOf(h)>1?'Tap for one':'Tap when done','<path d="m5 12 5 5 9-10"/>',()=>{if(timesOf(h)>1)setCount(t,h,countOf(t,h)+1);else(db.log[t]=db.log[t]||[]).push(h.id);save();badStep=2;paint()});
     }
   };
   paint();
@@ -725,13 +803,14 @@ addEventListener('popstate',e=>{
   const next=(e.state&&e.state.page)||null;
   dropPanel($('panel'));dropPanel($('packs'));
   if(sub&&(!next||(sub==='chapter'&&next==='read')))dropPage();
-  $('sheet').hidden=true;$('panel').hidden=true;$('packs').hidden=true;closeGame();
+  $('sheet').hidden=true;$('sickAsk').hidden=true;$('share').hidden=true;$('panel').hidden=true;$('packs').hidden=true;closeGame();
   sub=next;render();
 });
 
 function render(){
   $('date').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
   $('streak').textContent=dayStreak()+' day streak';
+  $('streak').insertAdjacentHTML('beforeend',svg(14,'<path d="M12 16V4M7 9l5-5 5 5M5 14v6h14v-6"/>'));
   $('tToday').className=tab==='today'?'on':'';
   $('tCal').className=tab==='cal'?'on':'';
   paintProfile();
@@ -788,10 +867,12 @@ DAYS.forEach(d=>{
   b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');
   $('days').append(b);
 });
-let target=null;
+let target=null,times=1;
+function setTimes(n){times=Math.max(1,Math.min(20,n));$('timesVal').textContent=times}
+$('timesDown').onclick=()=>setTimes(times-1);$('timesUp').onclick=()=>setTimes(times+1);
 function openEdit(h){
   openSheet('edit');target=h;
-  $('input').value=h.name;$('time').value=h.time||'';
+  $('input').value=h.name;$('time').value=h.time||'';setTimes(timesOf(h));
   [...$('days').children].forEach((b,i)=>b.setAttribute('aria-pressed',!h.days||h.days.includes(i)));
   $('nag').setAttribute('aria-checked',!!h.nag);
   history.pushState({add:1},'');
@@ -805,6 +886,9 @@ function saveEdit(h,name,days){
     if(h.from<t&&!(h.past||[]).some(p=>p.to===t))(h.past=h.past||[]).push({to:t,days:h.days||null});
     if(next)h.days=next;else delete h.days;
   }
+  const old=timesOf(h),c=old>1?countOf(t,h):did(t,h.id)?1:0;
+  if(times>1)h.times=times;else delete h.times;
+  if(times!==old)setCount(t,h,c);
   h.name=name;h.edited=Date.now();
   if(time)h.time=time;else delete h.time;
   if(nag)h.nag=true;else delete h.nag;
@@ -819,7 +903,7 @@ function openSheet(mode){
   i.value=steps&&stepsToday()?stepsToday():'';
   $('schedule').hidden=steps;
   for(const b of $('days').children)b.setAttribute('aria-pressed',true);
-  $('time').value='';
+  $('time').value='';setTimes(1);
   $('nag').hidden=!NATIVE||steps;$('nag').setAttribute('aria-checked','false');
   $('sheet').hidden=false;i.focus();
 }
@@ -846,6 +930,7 @@ $('form').onsubmit=e=>{
   if(sheetMode==='edit')return saveEdit(target,name,days);
   const h={id:newId(),name,from:today()};
   if(days.length<7)h.days=days;
+  if(times>1)h.times=times;
   if($('time').value)h.time=$('time').value;
   if($('nag').getAttribute('aria-checked')==='true'){
     if(!h.time)return alert('Set a time first lah.');
@@ -901,6 +986,12 @@ function merge(a,b){
   for(const k in b.log)out.log[k]=[...new Set([...(out.log[k]||[]),...b.log[k]])];
   for(const f of['steps','best'])for(const k in b[f])out[f][k]=Math.max(out[f][k]||0,b[f][k]);
   out.read=Math.max(a.read||0,b.read||0);
+  out.sick=[...new Set([...(a.sick||[]),...(b.sick||[])])];
+  out.counts={};
+  for(const d of[a,b])for(const k in d.counts||{}){
+    const day=out.counts[k]=out.counts[k]||{};
+    for(const id in d.counts[k])day[id]=Math.max(day[id]||0,d.counts[k][id]);
+  }
   return out;
 }
 async function push(){
